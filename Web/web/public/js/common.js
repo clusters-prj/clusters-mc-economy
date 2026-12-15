@@ -140,3 +140,25 @@ document.addEventListener('DOMContentLoaded', async () => {
         // 取得できなければ既定の表示のまま
     }
 });
+
+// 「戻る」ボタン(#backBtn)の共通動作。
+//  - 同じサイト内から来ていれば、ブラウザの「戻る」と同じく直前のページへ戻る
+//    (履歴を積み増さないので、戻る→進むの往復にならない)
+//  - 直接開いた・別タブで開いた・ログイン直後などは、data-back に書いた親ページへ移動する
+(function () {
+    const btn = document.getElementById('backBtn');
+    if (!btn) return;
+    btn.addEventListener('click', () => {
+        const fallback = btn.dataset.back || '/main';
+        let cameFromHere = false;
+        try {
+            if (document.referrer) {
+                const ref = new URL(document.referrer);
+                cameFromHere = ref.origin === window.location.origin
+                    && !['/login', '/reset-password'].includes(ref.pathname);
+            }
+        } catch (_) { /* referrer が不正なら固定先へ */ }
+        if (cameFromHere && window.history.length > 1) window.history.back();
+        else window.location.href = fallback;
+    });
+})();

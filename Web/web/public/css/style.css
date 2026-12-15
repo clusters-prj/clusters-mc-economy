@@ -185,11 +185,21 @@ body.mce-has-bottom-nav main {
 
 .mce-back {
     color: var(--mce-muted);
-    font-size: 1.15rem;
+    font-size: 1.5rem;
     line-height: 1;
-    padding: .2rem .4rem;
-    border-radius: .6rem;
+    /* タップしやすいよう 44px 四方を確保し、見た目の位置は変えないよう左に寄せる */
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    margin-left: -.6rem;
+    border-radius: .8rem;
     transition: background-color .15s ease, color .15s ease;
+}
+
+.mce-back:active {
+    background: rgba(30, 27, 52, .1);
 }
 
 .mce-back:hover {

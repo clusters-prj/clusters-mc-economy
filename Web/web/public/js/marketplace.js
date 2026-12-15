@@ -80,7 +80,6 @@ document.querySelectorAll('.filterTab').forEach(btn => {
     });
 });
 
-document.getElementById('backBtn').addEventListener('click', () => { window.location.href = '/main'; });
 document.getElementById('myCollectionBtn').addEventListener('click', () => { window.location.href = '/my-collection'; });
 document.getElementById('sellBtn').addEventListener('click', () => { window.location.href = '/marketplace-sell'; });
 

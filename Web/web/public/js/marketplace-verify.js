@@ -40,4 +40,3 @@ document.getElementById('verifyForm').addEventListener('submit', async (e) => {
     }
 });
 
-document.getElementById('backBtn').addEventListener('click', () => { window.location.href = '/marketplace'; });

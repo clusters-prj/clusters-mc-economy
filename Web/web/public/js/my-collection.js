@@ -96,6 +96,4 @@ document.getElementById('collectionGrid').addEventListener('click', (e) => {
     if (unuseBtn) return unuseSkin(unuseBtn.dataset.unuseNftId);
 });
 
-document.getElementById('backBtn').addEventListener('click', () => { window.location.href = '/marketplace'; });
-
 window.mce.onReloadNeeded(loadCollection);

@@ -46,6 +46,4 @@ async function loadCertificate() {
     }
 }
 
-document.getElementById('backBtn').addEventListener('click', () => { window.location.href = '/my-collection'; });
-
 window.mce.onReloadNeeded(loadCertificate);

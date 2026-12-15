@@ -79,6 +79,4 @@ async function init() {
     await loadCatalog();
 }
 
-document.getElementById('backBtn').addEventListener('click', () => { window.location.href = '/main'; });
-
 window.mce.onReloadNeeded(init);

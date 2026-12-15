@@ -214,8 +214,6 @@ document.getElementById('sellForm').addEventListener('submit', async (e) => {
     }
 });
 
-document.getElementById('backBtn').addEventListener('click', () => { window.location.href = '/marketplace'; });
-
 window.mce.onReloadNeeded(async () => {
     await loadSellerAccounts();
     await loadMyListings();

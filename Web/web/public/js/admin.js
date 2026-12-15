@@ -31,7 +31,6 @@ async function loadLedger(unit) {
         </div>`).join('');
 }
 
-document.getElementById('backBtn').addEventListener('click', () => { window.location.href = '/main'; });
 document.getElementById('logoutBtn').addEventListener('click', async () => {
     const { data } = await window.mce.fetchJson('/api/auth/logout', { method: 'POST' });
     if (data.success) window.location.href = '/login';

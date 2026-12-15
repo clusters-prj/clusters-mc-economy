@@ -137,6 +137,4 @@ async function purchaseItem(listingId, title) {
     }
 }
 
-document.getElementById('backBtn').addEventListener('click', () => { window.location.href = '/marketplace'; });
-
 window.mce.onReloadNeeded(loadItem);
