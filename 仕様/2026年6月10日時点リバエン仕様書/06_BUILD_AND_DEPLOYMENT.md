@@ -1,4 +1,4 @@
-# FJ Economy - ビルド・デプロイメント仕様書
+# Clusters MC Economy - ビルド・デプロイメント仕様書
 
 **バージョン:** 1.0.7  
 **最終更新:** 2024-12-13  
@@ -53,7 +53,7 @@ mvn -version
 ### 1.4 IDE セットアップ（IntelliJ IDEA）
 
 ```
-1. File → Open → FJEconomy フォルダを選択
+1. File → Open → MCEconomy フォルダを選択
 2. Intellij が pom.xml を自動検出して依存関係をダウンロード
 3. Maven → Reload Projects
 4. src/main/java が「Sources」でマーク
@@ -68,7 +68,7 @@ mvn -version
 
 ```bash
 # プロジェクトディレクトリに移動
-cd FJEconomy
+cd MCEconomy
 
 # 標準ビルド（テスト実行含む）
 mvn clean package
@@ -94,7 +94,7 @@ mvn deploy           # リモートリポジトリへデプロイ
 <project>
     <modelVersion>4.0.0</modelVersion>
     <groupId>com.clusters-prj</groupId>
-    <artifactId>fj-economy</artifactId>
+    <artifactId>mc-economy</artifactId>
     <version>1.0.7</version>  <!-- ← このみ変更 -->
     
     <properties>
@@ -113,15 +113,15 @@ mvn deploy           # リモートリポジトリへデプロイ
             <relocations>
                 <relocation>
                     <pattern>com.zaxxer.hikari</pattern>
-                    <shadedPattern>com.clustersprj.fjeconomy.libs.hikari</shadedPattern>
+                    <shadedPattern>com.clustersprj.mceconomy.libs.hikari</shadedPattern>
                 </relocation>
                 <relocation>
                     <pattern>org.mariadb.jdbc</pattern>
-                    <shadedPattern>com.clustersprj.fjeconomy.libs.mariadb.jdbc</shadedPattern>
+                    <shadedPattern>com.clustersprj.mceconomy.libs.mariadb.jdbc</shadedPattern>
                 </relocation>
                 <relocation>
                     <pattern>org.slf4j</pattern>
-                    <shadedPattern>com.clustersprj.fjeconomy.libs.slf4j</shadedPattern>
+                    <shadedPattern>com.clustersprj.mceconomy.libs.slf4j</shadedPattern>
                 </relocation>
             </relocations>
         </configuration>
@@ -138,17 +138,17 @@ mvn deploy           # リモートリポジトリへデプロイ
 ls -lh target/
 
 # 出力例:
-# fj-economy-1.0.7.jar         ← 本番JAR（全クラス・依存関係含む）
-# fj-economy-1.0.7-sources.jar ← ソースコード
+# mc-economy-1.0.7.jar         ← 本番JAR（全クラス・依存関係含む）
+# mc-economy-1.0.7-sources.jar ← ソースコード
 ```
 
 **確認ポイント:**
 ```bash
 # JAR の内容確認
-jar tf target/fj-economy-1.0.7.jar | grep -i mariadb
+jar tf target/mc-economy-1.0.7.jar | grep -i mariadb
 
 # 出力例（Shading成功）:
-# com/clustersprj/fjeconomy/libs/mariadb/jdbc/Driver.class
+# com/clustersprj/mceconomy/libs/mariadb/jdbc/Driver.class
 ```
 
 ---
@@ -217,16 +217,16 @@ curl -I https://repo.papermc.io/repository/maven-public/
 
 ```bash
 # MC1 サーバーへコピー
-cp target/fj-economy-1.0.7.jar /path/to/MC1/plugins/
+cp target/mc-economy-1.0.7.jar /path/to/MC1/plugins/
 
 # MC2 サーバーへコピー
-cp target/fj-economy-1.0.7.jar /path/to/MC2/plugins/
+cp target/mc-economy-1.0.7.jar /path/to/MC2/plugins/
 
 # MC3 サーバーへコピー
-cp target/fj-economy-1.0.7.jar /path/to/MC3/plugins/
+cp target/mc-economy-1.0.7.jar /path/to/MC3/plugins/
 
 # 確認
-ls -lh /path/to/*/plugins/fj-economy-*.jar
+ls -lh /path/to/*/plugins/mc-economy-*.jar
 ```
 
 ### 4.2 設定ファイルの配置
@@ -234,7 +234,7 @@ ls -lh /path/to/*/plugins/fj-economy-*.jar
 初回起動時に自動生成される：
 
 ```
-plugins/FJEconomy/
+plugins/MCEconomy/
 ├── config.yml              (← 手動で編集)
 └── logs/
     └── economy.log         (← 自動生成)
@@ -245,8 +245,8 @@ plugins/FJEconomy/
 ```yaml
 # 例: MC1 メインサーバー
 database:
-  url: "jdbc:mariadb://10.2.1.27:3306/fjeconomy?characterEncoding=utf8mb4&serverTimezone=Asia/Tokyo"
-  username: "fjeconomy"
+  url: "jdbc:mariadb://10.2.1.27:3306/mceconomy?characterEncoding=utf8mb4&serverTimezone=Asia/Tokyo"
+  username: "mceconomy"
   password: "your_secure_password_here"  # ← 変更必須
   pool_size: 10
   max_lifetime: 1800000
@@ -269,7 +269,7 @@ shop:
 - config.yml は `/etc/sudoers` 相当の権限で保護（644ではなく640）
 
 ```bash
-chmod 640 /path/to/plugins/FJEconomy/config.yml
+chmod 640 /path/to/plugins/MCEconomy/config.yml
 ```
 
 ### 4.4 サーバー起動・テスト
@@ -283,29 +283,29 @@ cd /path/to/server
 tail -f logs/latest.log
 
 # 出力例（成功）:
-# [10:15:30] [Server thread/INFO]: [FJEconomy] ===================================
-# [10:15:30] [Server thread/INFO]: [FJEconomy] FJ Economy v1.0.7 を読み込み中...
-# [10:15:31] [Server thread/INFO]: [FJEconomy] ✓ 設定ファイルを読み込みました
-# [10:15:31] [Server thread/INFO]: [FJEconomy] ✓ データベースに接続しました
-# [10:15:32] [Server thread/INFO]: [FJEconomy] ✓ テーブルを作成/確認しました
-# [10:15:32] [Server thread/INFO]: [FJEconomy] ✓ コマンドを登録しました
-# [10:15:32] [Server thread/INFO]: [FJEconomy] ✓ イベントリスナーを登録しました
-# [10:15:32] [Server thread/INFO]: [FJEconomy] FJ Economy が有効になりました
+# [10:15:30] [Server thread/INFO]: [MCEconomy] ===================================
+# [10:15:30] [Server thread/INFO]: [MCEconomy] Clusters MC Economy v1.0.7 を読み込み中...
+# [10:15:31] [Server thread/INFO]: [MCEconomy] ✓ 設定ファイルを読み込みました
+# [10:15:31] [Server thread/INFO]: [MCEconomy] ✓ データベースに接続しました
+# [10:15:32] [Server thread/INFO]: [MCEconomy] ✓ テーブルを作成/確認しました
+# [10:15:32] [Server thread/INFO]: [MCEconomy] ✓ コマンドを登録しました
+# [10:15:32] [Server thread/INFO]: [MCEconomy] ✓ イベントリスナーを登録しました
+# [10:15:32] [Server thread/INFO]: [MCEconomy] Clusters MC Economy が有効になりました
 ```
 
 ### 4.5 デプロイメント確認テスト
 
 ```bash
 # オンラインプレイヤーに対してコマンドを実行
-/fj balance
+/mce balance
 
 # 出力例:
-# [FJ Economy] 残高: ¥1000
+# [Clusters MC Economy] 残高: ¥1000
 
 # 管理者コマンドテスト
-/fjeadmin give TestPlayer 50000
-/fj pay TestPlayer 5000
-/fj balance
+/mceadmin give TestPlayer 50000
+/mce pay TestPlayer 5000
+/mce balance
 ```
 
 ---
@@ -319,19 +319,19 @@ tail -f logs/latest.log
 ```yaml
 # MC1 config.yml
 database:
-  url: "jdbc:mariadb://10.2.1.27:3306/fjeconomy"
+  url: "jdbc:mariadb://10.2.1.27:3306/mceconomy"
 server:
   id: "mc1"
 
 # MC2 config.yml
 database:
-  url: "jdbc:mariadb://10.2.1.27:3306/fjeconomy"  # ← 同じDB
+  url: "jdbc:mariadb://10.2.1.27:3306/mceconomy"  # ← 同じDB
 server:
   id: "mc2"  # ← サーバーID異なる
 
 # MC3 config.yml
 database:
-  url: "jdbc:mariadb://10.2.1.27:3306/fjeconomy"  # ← 同じDB
+  url: "jdbc:mariadb://10.2.1.27:3306/mceconomy"  # ← 同じDB
 server:
   id: "mc3"  # ← サーバーID異なる
 ```
@@ -340,7 +340,7 @@ server:
 
 ```
 1. DB サーバー (10.2.1.27) 確認
-   → MariaDB が起動しているか、fjeconomy DB が存在するか
+   → MariaDB が起動しているか、mceconomy DB が存在するか
    
 2. MC1 (メイン) 起動
    → テーブル作成を担当
@@ -359,9 +359,9 @@ stop
 stop
 
 # 全て JAR を置き換え
-cp target/fj-economy-1.0.8.jar /path/to/MC1/plugins/
-cp target/fj-economy-1.0.8.jar /path/to/MC2/plugins/
-cp target/fj-economy-1.0.8.jar /path/to/MC3/plugins/
+cp target/mc-economy-1.0.8.jar /path/to/MC1/plugins/
+cp target/mc-economy-1.0.8.jar /path/to/MC2/plugins/
+cp target/mc-economy-1.0.8.jar /path/to/MC3/plugins/
 
 # MC1 を最初に起動（マイグレーションがあれば実行）
 ./start.sh
@@ -376,7 +376,7 @@ cp target/fj-economy-1.0.8.jar /path/to/MC3/plugins/
 ### 6.1 バージョン番号体系
 
 ```
-FJ Economy v1.0.7
+Clusters MC Economy v1.0.7
                ↓
          メジャー.マイナー.パッチ
 
@@ -400,7 +400,7 @@ git tag v1.0.8
 git push origin v1.0.8
 
 # 4. デプロイメント
-cp target/fj-economy-1.0.8.jar /path/to/plugins/
+cp target/mc-economy-1.0.8.jar /path/to/plugins/
 ```
 
 ---
@@ -416,7 +416,7 @@ cp target/fj-economy-1.0.8.jar /path/to/plugins/
 **診断:**
 ```bash
 # DB への接続テスト
-mysql -h 10.2.1.27 -u fjeconomy -p fjeconomy -e "SELECT 1"
+mysql -h 10.2.1.27 -u mceconomy -p mceconomy -e "SELECT 1"
 
 # ファイアウォール確認（Proxmox内）
 ping 10.2.1.27
@@ -442,10 +442,10 @@ telnet 10.2.1.27 3306
 **対処:**
 ```sql
 -- MariaDB でテーブルの存在確認
-SHOW TABLES FROM fjeconomy;
+SHOW TABLES FROM mceconomy;
 
 -- テーブル削除（テスト環境のみ！）
-DROP TABLE IF EXISTS fjeconomy.fje_balances;
+DROP TABLE IF EXISTS mceconomy.mce_balances;
 
 -- サーバーを再起動（自動作成）
 ```
@@ -471,7 +471,7 @@ DROP TABLE IF EXISTS fjeconomy.fje_balances;
 ### 7.4 クラスロード順序の問題
 
 ```
-[ERROR] ClassNotFoundException: com.clustersprj.fjeconomy.libs.mariadb.jdbc.Driver
+[ERROR] ClassNotFoundException: com.clustersprj.mceconomy.libs.mariadb.jdbc.Driver
 ```
 
 **原因:** Shade 後のクラスパスが正しくない
@@ -480,7 +480,7 @@ DROP TABLE IF EXISTS fjeconomy.fje_balances;
 ```java
 // DatabaseManager.java で明示的にロード
 try {
-    Class.forName("com.clustersprj.fjeconomy.libs.mariadb.jdbc.Driver");
+    Class.forName("com.clustersprj.mceconomy.libs.mariadb.jdbc.Driver");
 } catch (ClassNotFoundException e) {
     plugin.getLogger().severe("MariaDB JDBC Driver が見つかりません");
     throw e;
@@ -495,7 +495,7 @@ try {
 
 ```yaml
 # .github/workflows/build.yml
-name: Build FJEconomy
+name: Build MCEconomy
 
 on: [push, pull_request]
 
@@ -514,8 +514,8 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v3
         with:
-          name: fj-economy-${{ github.ref_name }}
-          path: target/fj-economy-*.jar
+          name: mc-economy-${{ github.ref_name }}
+          path: target/mc-economy-*.jar
 ```
 
 ---
@@ -545,8 +545,8 @@ jobs:
 ### デプロイ後
 
 ```
-☑ サーバーログに "[FJEconomy] FJ Economy が有効になりました" が表示
-☑ /fj balance コマンドが正常に動作
+☑ サーバーログに "[MCEconomy] Clusters MC Economy が有効になりました" が表示
+☑ /mce balance コマンドが正常に動作
 ☑ データベース接続が確立
 ☑ テーブルが作成されている
 ☑ プレイヤーがサーバーに参加したら自動でアカウント作成
@@ -557,7 +557,7 @@ jobs:
 ## 10. リリースノート形式
 
 ```markdown
-# FJ Economy v1.0.8 リリース
+# Clusters MC Economy v1.0.8 リリース
 
 ## 新機能
 - Web API エンドポイント追加 (#123)
@@ -582,7 +582,7 @@ jobs:
 
 ---
 
-**ダウンロード:** [fj-economy-1.0.8.jar](...)
+**ダウンロード:** [mc-economy-1.0.8.jar](...)
 ```
 
 ---

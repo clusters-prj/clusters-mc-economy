@@ -1,14 +1,14 @@
-# FJ Economy データベース仕様書 (v2.0)
+# Clusters MC Economy データベース仕様書 (v2.0)
 
-複数の Minecraft サーバー（mc1 / mc2 / mc3）と Web（fjew / fjeapi）が共有する中央 MariaDB の仕様。
+複数の Minecraft サーバー（mc1 / mc2 / mc3）と Web（mce-web / mce-api）が共有する中央 MariaDB の仕様。
 スキーマの実体は次のコードで、本書はそれに追従する。食い違いがあればコードが正。
 
-- Java 側: `プラグイン/FJEconomy/.../database/DatabaseManager.java` の `createTables()`
-- Web 側: `Web/fjew/server.js` の `initDatabase()`、`Web/fjeapi/server.js` の `initDatabase()`
+- Java 側: `プラグイン/MCEconomy/.../database/DatabaseManager.java` の `createTables()`
+- Web 側: `Web/web/server.js` の `initDatabase()`、`Web/api/server.js` の `initDatabase()`
 
 ## 1. 基本方針
 
-- **中央集約**: DB（MariaDB `10.2.1.27` / DB 名 `fjeconomy`）が唯一の真実。サーバー間・Web 間の連携はすべてこの DB 経由で、REST/RPC の直接呼び出しは存在しない。
+- **中央集約**: DB（MariaDB `10.2.1.27` / DB 名 `mceconomy`）が唯一の真実。サーバー間・Web 間の連携はすべてこの DB 経由で、REST/RPC の直接呼び出しは存在しない。
 - **金額は整数**: 残高・ポイント・賭け金は `BIGINT`、商品価格・在庫・取引金額は `INT`。`double` は使わない。Web 側（Node.js）は `BigInt` で扱う。
 - **税の端数処理**: `BigDecimal` で計算し、`economy.rounding_method`（`HALF_UP` / `DOWN`）で整数化する。常に「支払総額 = 税額 + 受取額」が成り立つ。
 - **トランザクション**: 複数の残高を動かす処理は `setAutoCommit(false)` + commit/rollback で囲む。
@@ -19,21 +19,21 @@
 
 | テーブル | 所有 | 概要 |
 |---|---|---|
-| `fje_balances` | Java | 残高（プレイヤー・政府・法人口座すべて） |
-| `fje_shops` | Java | モブショップ設定 |
-| `fje_transactions` | Java | 取引ログ（全経路共通） |
-| `fje_government_ledger` | Java | 政府収支台帳 |
-| `fje_login_bonuses` | Java | ログインボーナス受取日時 |
+| `mce_balances` | Java | 残高（プレイヤー・政府・法人口座すべて） |
+| `mce_shops` | Java | モブショップ設定 |
+| `mce_transactions` | Java | 取引ログ（全経路共通） |
+| `mce_government_ledger` | Java | 政府収支台帳 |
+| `mce_login_bonuses` | Java | ログインボーナス受取日時 |
 | `link_codes` | 共有 | アカウント連携用ワンタイムコード |
-| `fje_arena_events` | Java（`loadout` は両方が ALTER） | アリーナイベント |
-| `fje_arena_participants` | Java | アリーナ参加者 |
-| `fje_arena_bets` | Java | アリーナの優勝者予想ベット |
-| `fje_build_rewards` | Java | 建築量ポイントの定期集計・付与記録 |
-| `fje_build_queries` | Java | 任意期間の建築量集計リクエスト |
-| `fje_build_query_results` | Java | 上記の結果 |
-| `fje_active_skins` | 共有 | 使用中スキン |
-| `fje_tool_catalog` | 共有（Web は SELECT のみ） | ツールアイテムのカタログ |
-| `fje_api_keys` | fjew / fjeapi | 外部 API キー（SHA-256 ハッシュ） |
+| `mce_arena_events` | Java（`loadout` は両方が ALTER） | アリーナイベント |
+| `mce_arena_participants` | Java | アリーナ参加者 |
+| `mce_arena_bets` | Java | アリーナの優勝者予想ベット |
+| `mce_build_rewards` | Java | 建築量ポイントの定期集計・付与記録 |
+| `mce_build_queries` | Java | 任意期間の建築量集計リクエスト |
+| `mce_build_query_results` | Java | 上記の結果 |
+| `mce_active_skins` | 共有 | 使用中スキン |
+| `mce_tool_catalog` | 共有（Web は SELECT のみ） | ツールアイテムのカタログ |
+| `mce_api_keys` | mce-web / mce-api | 外部 API キー（SHA-256 ハッシュ） |
 | `web_users` | Web | Web アカウント |
 | `account_links` | Web | Web アカウントと Minecraft UUID の紐付け |
 | `email_verifications` | Web | メール認証待ち登録 |
@@ -43,11 +43,11 @@
 | `marketplace_nfts` | Web | 擬似 NFT 本体 |
 | `marketplace_transfers` | Web | 譲渡履歴 |
 
-ペットショップ連携の `cm_pet_catalog` / `cm_pet_claims` は CustomMobs プラグイン（別リポジトリ）が所有するテーブルで、fjew は SELECT/INSERT のみ行う。
+ペットショップ連携の `cm_pet_catalog` / `cm_pet_claims` は CustomMobs プラグイン（別リポジトリ）が所有するテーブルで、mce-web は SELECT/INSERT のみ行う。
 
 ## 3. Java 側テーブル
 
-### 3.1 fje_balances（残高）
+### 3.1 mce_balances（残高）
 全サーバー共通の口座。政府口座（`government.uuid`、既定 `00000000-0000-0000-0000-000000000001`）と法人口座もここに入る。
 
 | 列名 | 型 | 制約 | 既定値 | 備考 |
@@ -59,12 +59,12 @@
 
 インデックス: `idx_name (player_name)`
 
-### 3.2 fje_shops（モブショップ）
+### 3.2 mce_shops（モブショップ）
 | 列名 | 型 | 制約 | 備考 |
 |---|---|---|---|
 | npc_uuid | UUID | PK (npc_uuid, server_id) | 村人エンティティの UUID |
 | server_id | VARCHAR(20) | PK | mc1 / mc2 / mc3 |
-| owner_uuid | UUID | NOT NULL, FK→fje_balances | 店主 |
+| owner_uuid | UUID | NOT NULL, FK→mce_balances | 店主 |
 | item_material | VARCHAR(255) | NOT NULL | Bukkit の Material 名 |
 | item_nbt | TEXT | NULL | 予約（現状 GUI では未使用） |
 | price | INT | NOT NULL | 販売価格（税込） |
@@ -72,7 +72,7 @@
 
 インデックス: `idx_owner (owner_uuid)`, `idx_item (item_material)`
 
-### 3.3 fje_transactions（取引ログ）
+### 3.3 mce_transactions（取引ログ）
 ショップ購入だけでなく、Web 送金・マーケットプレイス・アリーナ・建築ポイント・外部 API 送金もここに記録する。`server_id` / `item_id` で経路を区別する。
 
 | 列名 | 型 | 制約 | 備考 |
@@ -80,8 +80,8 @@
 | id | INT | PK, AUTO_INCREMENT | |
 | timestamp | DATETIME | NOT NULL, 既定 CURRENT_TIMESTAMP | |
 | server_id | VARCHAR(20) | NOT NULL | 下表参照 |
-| buyer_uuid | UUID | NOT NULL, FK→fje_balances | 支払側 |
-| owner_uuid | UUID | NOT NULL, FK→fje_balances | 受取側（店主・出品者など） |
+| buyer_uuid | UUID | NOT NULL, FK→mce_balances | 支払側 |
+| owner_uuid | UUID | NOT NULL, FK→mce_balances | 受取側（店主・出品者など） |
 | item_id | VARCHAR(255) | NOT NULL | 下表参照 |
 | amount | INT | NOT NULL, 既定 1 | 数量 |
 | price_total | INT | NOT NULL | 支払総額 |
@@ -100,7 +100,7 @@
 | `API_BOT` | `BOT_TRANSFER` | 外部 API キーによる送金 |
 | `ARENA` | `ARENA_PAYOUT` / `ARENA_REFUND` | アリーナのベット払戻・返金 |
 
-### 3.4 fje_government_ledger（政府収支台帳）
+### 3.4 mce_government_ledger（政府収支台帳）
 | 列名 | 型 | 制約 | 備考 |
 |---|---|---|---|
 | id | INT | PK, AUTO_INCREMENT | |
@@ -116,22 +116,22 @@
 | type | 意味 | 記録元 |
 |---|---|---|
 | `TAX_IN` | 税収（description は Java 側 `Sale: <アイテム>`、Web のマーケットプレイスは `<タイトル> (MKT_<id>) from <購入者>`） | ショップ / マーケットプレイス |
-| `FUND_ADD` | 国庫への手動入金 | `/fjegovernment add` |
-| `FUND_WITHDRAW` | 国庫からの手動出金 | `/fjegovernment withdraw` |
-| `FUND_DISTRIBUTE` | プレイヤーへの分配（アリーナ優勝賞金も `distributeGovernmentFunds` 経由でこの型） | `/fjegovernment distribute` / アリーナ |
-| `PET_SHOP_IN` | ペットショップ売上（全額が国庫収入） | fjew |
+| `FUND_ADD` | 国庫への手動入金 | `/mcgovernment add` |
+| `FUND_WITHDRAW` | 国庫からの手動出金 | `/mcgovernment withdraw` |
+| `FUND_DISTRIBUTE` | プレイヤーへの分配（アリーナ優勝賞金も `distributeGovernmentFunds` 経由でこの型） | `/mcgovernment distribute` / アリーナ |
+| `PET_SHOP_IN` | ペットショップ売上（全額が国庫収入） | mce-web |
 | `BUILD_REWARD` | 建築ポイント支出 | BuildRewardManager |
 
 ログインボーナスは国庫から出ず、台帳にも記録されない（残高が単純に加算される）。
 
-### 3.5 fje_login_bonuses
+### 3.5 mce_login_bonuses
 | 列名 | 型 | 制約 | 備考 |
 |---|---|---|---|
-| uuid | UUID | PK, FK→fje_balances ON DELETE CASCADE | |
+| uuid | UUID | PK, FK→mce_balances ON DELETE CASCADE | |
 | last_bonus_claim | TIMESTAMP | NOT NULL | 最終受取日時 |
 
 ### 3.6 アリーナ関連
-`fje_arena_events`
+`mce_arena_events`
 
 | 列名 | 型 | 備考 |
 |---|---|---|
@@ -148,19 +148,19 @@
 
 インデックス: `idx_status (status)`
 
-`fje_arena_participants`: PK `(event_id, minecraft_uuid)`、`player_name` VARCHAR(255)。FK `event_id`→events ON DELETE CASCADE、`minecraft_uuid`→fje_balances。
+`mce_arena_participants`: PK `(event_id, minecraft_uuid)`、`player_name` VARCHAR(255)。FK `event_id`→events ON DELETE CASCADE、`minecraft_uuid`→mce_balances。
 
-`fje_arena_bets`: `id`, `event_id`(FK CASCADE), `bettor_uuid`(FK→fje_balances), `predicted_uuid`(FK→fje_balances), `amount` BIGINT, `status` ENUM('PLACED','WON','LOST','REFUNDED') 既定 PLACED, `payout_amount` BIGINT NULL, `created_at`。
+`mce_arena_bets`: `id`, `event_id`(FK CASCADE), `bettor_uuid`(FK→mce_balances), `predicted_uuid`(FK→mce_balances), `amount` BIGINT, `status` ENUM('PLACED','WON','LOST','REFUNDED') 既定 PLACED, `payout_amount` BIGINT NULL, `created_at`。
 
 ### 3.7 建築ポイント関連
-`fje_build_rewards`（定期集計と付与記録）
+`mce_build_rewards`（定期集計と付与記録）
 
 | 列名 | 型 | 備考 |
 |---|---|---|
 | id | INT | PK, AUTO_INCREMENT |
 | server_id | VARCHAR(20) | 集計したサーバー |
 | period_start / period_end | DATETIME | 集計期間 |
-| minecraft_uuid | UUID | FK→fje_balances |
+| minecraft_uuid | UUID | FK→mce_balances |
 | player_name | VARCHAR(255) | 集計時の名前 |
 | blocks_placed / blocks_broken / score | INT | |
 | points_granted | BIGINT | 実際に付与した額 |
@@ -168,7 +168,7 @@
 
 制約: `UNIQUE uk_period_player (server_id, period_start, minecraft_uuid)`（再起動後の再集計でも二重付与にならない）、`INDEX idx_period`
 
-`fje_build_queries`（Web 管理画面からの任意期間集計リクエスト。**ポイントは付与しない**）
+`mce_build_queries`（Web 管理画面からの任意期間集計リクエスト。**ポイントは付与しない**）
 
 | 列名 | 型 | 備考 |
 |---|---|---|
@@ -182,16 +182,16 @@
 
 インデックス: `(status, server_id)`
 
-`fje_build_query_results`: PK `(query_id, minecraft_uuid)`、`player_name`, `blocks_placed`, `blocks_broken`, `score`。FK `query_id`→queries ON DELETE CASCADE。
+`mce_build_query_results`: PK `(query_id, minecraft_uuid)`、`player_name`, `blocks_placed`, `blocks_broken`, `score`。FK `query_id`→queries ON DELETE CASCADE。
 
 ## 4. 共有テーブル（Java・Web 両方が同一定義で作成）
 
 | テーブル | 列 |
 |---|---|
 | `link_codes` | `code` VARCHAR(6) PK / `minecraft_uuid` VARCHAR(36) / `expires_at` TIMESTAMP / INDEX `idx_uuid` |
-| `fje_active_skins` | `minecraft_uuid` VARCHAR(36) PK / `nft_id` INT / `updated_at` TIMESTAMP。`marketplace_nfts` への FK は張らない |
-| `fje_tool_catalog` | `tool_code` VARCHAR(64) PK / `material` VARCHAR(64) / `display_name` VARCHAR(255) / `lore` TEXT / `custom_model_data` INT NULL / `description` VARCHAR(500) NULL / `updated_at`。Java が `tools/*.yml` から同期し、Web は SELECT のみ |
-| `fje_arena_events.loadout` | Java・Web の両方が `ALTER TABLE ... ADD COLUMN` で保証 |
+| `mce_active_skins` | `minecraft_uuid` VARCHAR(36) PK / `nft_id` INT / `updated_at` TIMESTAMP。`marketplace_nfts` への FK は張らない |
+| `mce_tool_catalog` | `tool_code` VARCHAR(64) PK / `material` VARCHAR(64) / `display_name` VARCHAR(255) / `lore` TEXT / `custom_model_data` INT NULL / `description` VARCHAR(500) NULL / `updated_at`。Java が `tools/*.yml` から同期し、Web は SELECT のみ |
+| `mce_arena_events.loadout` | Java・Web の両方が `ALTER TABLE ... ADD COLUMN` で保証 |
 
 ## 5. Web 側テーブル
 
@@ -203,9 +203,9 @@
 | `email_verifications` | `email` PK / `password_hash` / `token` / `expires_at` |
 | `password_resets` | `email` PK / `token` / `expires_at` |
 | `corporate_accounts` | `minecraft_uuid` PK / `owner_web_user_id` FK→web_users / `name` VARCHAR(100) / `created_at` / `deleted_at`（論理削除） |
-| `fje_api_keys` | `id` / `minecraft_uuid` / `key_name` VARCHAR(100) / `key_hash` VARCHAR(64) UNIQUE（SHA-256）/ `key_hint` VARCHAR(8)（キー末尾 4 文字）/ `created_at` / `last_used_at`。fjew と fjeapi の双方が作成する |
+| `mce_api_keys` | `id` / `minecraft_uuid` / `key_name` VARCHAR(100) / `key_hash` VARCHAR(64) UNIQUE（SHA-256）/ `key_hint` VARCHAR(8)（キー末尾 4 文字）/ `created_at` / `last_used_at`。mce-web と mce-api の双方が作成する |
 
-法人口座は `fje_balances` に実体の行を持つ。`fje_transactions` 等から参照されるため物理削除せず、`corporate_accounts.deleted_at` を立てる論理削除にする。
+法人口座は `mce_balances` に実体の行を持つ。`mce_transactions` 等から参照されるため物理削除せず、`corporate_accounts.deleted_at` を立てる論理削除にする。
 
 ### 5.2 マーケットプレイス系
 `marketplace_listings`
@@ -224,7 +224,7 @@
 | status | ENUM('active','paused','removed') | |
 | created_at | TIMESTAMP | |
 | blueprint_json | LONGTEXT | 設計図（blueprint）の JSON |
-| tool_code | VARCHAR(64) | tool 出品の `fje_tool_catalog.tool_code` |
+| tool_code | VARCHAR(64) | tool 出品の `mce_tool_catalog.tool_code` |
 | skin_model | ENUM('classic','slim') | |
 | skin_png_data | LONGBLOB | スキン PNG 本体 |
 | skin_texture_value / skin_texture_signature | TEXT | Mojang 署名済みテクスチャ |
@@ -236,18 +236,18 @@
 
 ## 6. 外部キーとデータ整合性の注意
 
-- `fje_balances` を参照する FK が多いため、**残高行を持つ UUID を物理削除してはいけない**。口座の無効化は論理削除で行う。
-- Java 側の FK（shops / transactions / login_bonuses / arena_* / build_rewards）は `fje_balances` が先に存在することを前提に、`ensurePlayerAccount` で口座を作ってから使う。
+- `mce_balances` を参照する FK が多いため、**残高行を持つ UUID を物理削除してはいけない**。口座の無効化は論理削除で行う。
+- Java 側の FK（shops / transactions / login_bonuses / arena_* / build_rewards）は `mce_balances` が先に存在することを前提に、`ensurePlayerAccount` で口座を作ってから使う。
 - Web 側とのテーブル定義を変えるときは、共有テーブル（§4）を Java と Web の両方で同時に更新する。
-- `fje_transactions.price_total` 等は `INT`。巨額の送金（Web / API 送金は `BIGINT` 相当で受け付ける）を記録する場合に上限を超える可能性があるため、大きな金額を扱う運用が出てきたら型の見直しが必要。
+- `mce_transactions.price_total` 等は `INT`。巨額の送金（Web / API 送金は `BIGINT` 相当で受け付ける）を記録する場合に上限を超える可能性があるため、大きな金額を扱う運用が出てきたら型の見直しが必要。
 
 ## 7. インフラ
 
 | VMID | 名前 | 役割 |
 |---|---|---|
-| 105 | Web-1 | fjew（pm2、ポート 3200） |
-| 127 | MS-KV | Velocity（Geyser / Floodgate。FJESkinBridge の設置先） |
+| 105 | Web-1 | mce-web（pm2、ポート 3200） |
+| 127 | MS-KV | Velocity（Geyser / Floodgate。MCSkinBridge の設置先） |
 | 128 / 129 / 130 | MS-K1 / K2 / K3 | Paper サーバー（`server.id` = mc1 / mc2 / mc3） |
-| - | DB | MariaDB `10.2.1.27:3306`（`fjeconomy`） |
+| - | DB | MariaDB `10.2.1.27:3306`（`mceconomy`） |
 
-fjeapi はポート 3000 の別プロセス。接続情報は各アプリの `.env` / `config.yml` に置き、リポジトリには含めない。
+mce-api はポート 3000 の別プロセス。接続情報は各アプリの `.env` / `config.yml` に置き、リポジトリには含めない。

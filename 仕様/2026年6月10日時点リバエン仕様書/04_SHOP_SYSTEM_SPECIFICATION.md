@@ -1,4 +1,4 @@
-# FJ Economy - ショップシステム仕様書
+# Clusters MC Economy - ショップシステム仕様書
 
 **バージョン:** 1.0.7  
 **最終更新:** 2024-12-13  
@@ -8,7 +8,7 @@
 
 ## 1. ショップシステム概要
 
-FJ Economyのショップシステムは、Paper Minecraftサーバー上のNPC（Entity）を「店員」として機能させ、プレイヤーが直接インタラクトして商品を購入できる仕組みを提供します。
+Clusters MC Economyのショップシステムは、Paper Minecraftサーバー上のNPC（Entity）を「店員」として機能させ、プレイヤーが直接インタラクトして商品を購入できる仕組みを提供します。
 
 ### 主要機能
 
@@ -130,7 +130,7 @@ shopManager.createShop(
 **内部実装：**
 
 ```sql
-INSERT INTO fje_shops 
+INSERT INTO mce_shops 
   (npc_uuid, server_id, owner_uuid, item_material, item_nbt, price, stock)
 VALUES 
   (?, ?, ?, ?, ?, ?, ?)
@@ -241,7 +241,7 @@ shopManager.addStock(npcUuid, "mc1", 50);
 
 **内部SQL：**
 ```sql
-UPDATE fje_shops SET stock = stock + ? 
+UPDATE mce_shops SET stock = stock + ? 
 WHERE npc_uuid = ? AND server_id = ?
 ```
 
@@ -262,7 +262,7 @@ if (shopManager.removeStock(npcUuid, "mc1", 10)) {
 
 **内部SQL（在庫チェック付き）：**
 ```sql
-UPDATE fje_shops 
+UPDATE mce_shops 
 SET stock = stock - ? 
 WHERE npc_uuid = ? AND server_id = ? AND stock >= ?
 ```
@@ -323,7 +323,7 @@ ShopCommand は ユーザーが `/shop` コマンドで操作するインター�
 ### 4.1 コマンド登録
 
 ```java
-// FJEconomy.java の onEnable() 内
+// MCEconomy.java の onEnable() 内
 ShopManager shopManager = new ShopManager(this);
 ShopCommand shopCommand = new ShopCommand(this, shopManager);
 getCommand("shop").setExecutor(shopCommand);
@@ -445,10 +445,10 @@ public void onPlayerInteractEntity(PlayerInteractEntityEvent event) {
 
 ## 6. データベーススキーマ
 
-### fje_shops テーブル
+### mce_shops テーブル
 
 ```sql
-CREATE TABLE IF NOT EXISTS fje_shops (
+CREATE TABLE IF NOT EXISTS mce_shops (
     npc_uuid UUID NOT NULL,
     server_id VARCHAR(20) NOT NULL,
     owner_uuid UUID NOT NULL,
@@ -459,7 +459,7 @@ CREATE TABLE IF NOT EXISTS fje_shops (
     PRIMARY KEY (npc_uuid, server_id),
     INDEX idx_owner (owner_uuid),
     INDEX idx_item (item_material),
-    FOREIGN KEY (owner_uuid) REFERENCES fje_balances(uuid)
+    FOREIGN KEY (owner_uuid) REFERENCES mce_balances(uuid)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 ```
 
@@ -468,7 +468,7 @@ CREATE TABLE IF NOT EXISTS fje_shops (
 - **主キー:** `(npc_uuid, server_id)` の複合キー
   - 同じ NPC でも異なるサーバーなら別レコード
   
-- **外部キー:** `owner_uuid` → `fje_balances(uuid)`
+- **外部キー:** `owner_uuid` → `mce_balances(uuid)`
   - 店主は必ずプレイヤーアカウントを持つ
   
 - **インデックス:**
@@ -497,11 +497,11 @@ shop:
 
 ```yaml
 permissions:
-  fj.shop.create:
+  mce.shop.create:
     description: ショップ作成・管理
     default: true
   
-  fj.shop.delete:
+  mce.shop.delete:
     description: ショップ削除
     default: op
 ```
@@ -579,7 +579,7 @@ if (!shop.getOwnerUUID().equals(player.getUniqueId())) {
 
 ```sql
 -- 複合インデックス推奨
-CREATE INDEX idx_owner_server ON fje_shops(owner_uuid, server_id);
+CREATE INDEX idx_owner_server ON mce_shops(owner_uuid, server_id);
 ```
 
 ---
@@ -590,9 +590,9 @@ CREATE INDEX idx_owner_server ON fje_shops(owner_uuid, server_id);
 ☑ Shop クラス実装
 ☑ ShopManager 実装
 ☑ ShopCommand 実装
-☑ fje_shops テーブル CREATE
+☑ mce_shops テーブル CREATE
 ☑ 権限設定（plugin.yml）
-☑ コマンド登録（FJEconomy.java）
+☑ コマンド登録（MCEconomy.java）
 ☑ 購入イベント統合（PlayerListener または別EventHandler）
 ☑ DB トランザクション保護
 ☑ 非同期処理（Bukkit.getScheduler）

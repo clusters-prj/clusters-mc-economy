@@ -1,4 +1,4 @@
-# FJ Economy - コマンド仕様書
+# Clusters MC Economy - コマンド仕様書
 
 **バージョン:** 1.0.7  
 **最終更新:** 2024-12-13  
@@ -8,41 +8,41 @@
 
 ## 1. コマンド体系概要
 
-FJ Economyのコマンドは3つのグループに分類されます：
+Clusters MC Economyのコマンドは3つのグループに分類されます：
 
 | グループ | コマンド | 権限 | 対象プレイヤー |
 |---|---|---|---|
-| **プレイヤーコマンド** | `/fj` | `fj.use` | 全プレイヤー |
-| **ショップコマンド** | `/shop` | `fj.shop.create` | 全プレイヤー |
-| **管理者コマンド** | `/fjeadmin` | `fj.admin` | OP・管理者 |
+| **プレイヤーコマンド** | `/mce` | `mce.use` | 全プレイヤー |
+| **ショップコマンド** | `/shop` | `mce.shop.create` | 全プレイヤー |
+| **管理者コマンド** | `/mceadmin` | `mce.admin` | OP・管理者 |
 
 ---
 
-## 2. プレイヤーコマンド (`/fj`)
+## 2. プレイヤーコマンド (`/mce`)
 
-### 2.1 `/fj balance` / `/fj bal`
+### 2.1 `/mce balance` / `/mce bal`
 
 **説明:** 現在の所持金を表示します。
 
 **使用方法:**
 ```
-/fj balance
-/fj bal
+/mce balance
+/mce bal
 ```
 
-**権限:** `fj.use` (デフォルト: true)  
+**権限:** `mce.use` (デフォルト: true)  
 **対象者:** プレイヤー本人のみ  
 **応答時間:** < 100ms
 
 **実行例:**
 ```
-プレイヤー: /fj balance
-サーバー: [FJ Economy] 残高: ¥50000
+プレイヤー: /mce balance
+サーバー: [Clusters MC Economy] 残高: ¥50000
 ```
 
 **出力形式:**
 ```
-[FJ Economy] 残高: {symbol}{amount}
+[Clusters MC Economy] 残高: {symbol}{amount}
 ```
 
 **エラーケース:**
@@ -54,17 +54,17 @@ FJ Economyのコマンドは3つのグループに分類されます：
 
 ---
 
-### 2.2 `/fj pay <player> <amount>`
+### 2.2 `/mce pay <player> <amount>`
 
 **説明:** 他のプレイヤーに所持金を送金します。
 
 **使用方法:**
 ```
-/fj pay りゅう 5000
-/fj pay PlayerName 1000
+/mce pay りゅう 5000
+/mce pay PlayerName 1000
 ```
 
-**権限:** `fj.pay` (デフォルト: true)  
+**権限:** `mce.pay` (デフォルト: true)  
 **パラメータ:**
 
 | パラメータ | 型 | 説明 | 例 |
@@ -77,9 +77,9 @@ FJ Economyのコマンドは3つのグループに分類されます：
 
 **実行例:**
 ```
-プレイヤー: /fj pay りゅう 5000
-サーバー: [FJ Economy] りゅう に ¥5000 を送金しました
-りゅう: [FJ Economy] PlayerName から ¥5000 を受け取りました
+プレイヤー: /mce pay りゅう 5000
+サーバー: [Clusters MC Economy] りゅう に ¥5000 を送金しました
+りゅう: [Clusters MC Economy] PlayerName から ¥5000 を受け取りました
 ```
 
 **検証ロジック:**
@@ -125,30 +125,30 @@ BEGIN TRANSACTION {
 
 ---
 
-### 2.3 `/fj help`
+### 2.3 `/mce help`
 
-**説明:** FJ Economyのコマンドヘルプを表示します。
+**説明:** Clusters MC Economyのコマンドヘルプを表示します。
 
 **使用方法:**
 ```
-/fj help
+/mce help
 ```
 
-**権限:** `fj.use` (デフォルト: true)
+**権限:** `mce.use` (デフォルト: true)
 
 **実行例:**
 ```
-プレイヤー: /fj help
+プレイヤー: /mce help
 サーバー:
-=== FJ Economy ヘルプ ===
-/fj bal - 残高確認
-/fj pay <プレイヤー> <金額> - 送金
+=== Clusters MC Economy ヘルプ ===
+/mce bal - 残高確認
+/mce pay <プレイヤー> <金額> - 送金
 
 (管理者権限がある場合)
-/fjeadmin give <プレイヤー> <金額> - 付与(管理者)
-/fjeadmin take <プレイヤー> <金額> - 没収(管理者)
-/fjeadmin set <プレイヤー> <金額> - 設定(管理者)
-/fjeadmin reload - リロード(管理者)
+/mceadmin give <プレイヤー> <金額> - 付与(管理者)
+/mceadmin take <プレイヤー> <金額> - 没収(管理者)
+/mceadmin set <プレイヤー> <金額> - 設定(管理者)
+/mceadmin reload - リロード(管理者)
 ```
 
 ---
@@ -165,7 +165,7 @@ BEGIN TRANSACTION {
 /shop create 550e8400-e29b-41d4-a716-446655440002 EMERALD 500 50
 ```
 
-**権限:** `fj.shop.create` (デフォルト: true)  
+**権限:** `mce.shop.create` (デフォルト: true)  
 **パラメータ:**
 
 | パラメータ | 型 | 必須 | 説明 | 例 |
@@ -178,7 +178,7 @@ BEGIN TRANSACTION {
 **実行例:**
 ```
 プレイヤー: /shop create 550e8400-e29b-41d4-a716-446655440001 DIAMOND 100
-サーバー: [FJ Economy] 店舗を作成しました (NPC UUID: 550e8400-e29b-41d4-a716-446655440001, アイテム: DIAMOND, 価格: ¥100)
+サーバー: [Clusters MC Economy] 店舗を作成しました (NPC UUID: 550e8400-e29b-41d4-a716-446655440001, アイテム: DIAMOND, 価格: ¥100)
 ```
 
 **検証ロジック:**
@@ -198,7 +198,7 @@ BEGIN TRANSACTION {
 **内部処理:**
 
 ```sql
-INSERT INTO fje_shops 
+INSERT INTO mce_shops 
   (npc_uuid, server_id, owner_uuid, item_material, price, stock)
 VALUES 
   (:npc_uuid, :server_id, :player_uuid, :item, :price, :stock)
@@ -221,19 +221,19 @@ ON DUPLICATE KEY UPDATE
 /shop list りゅう       # りゅうの店舗一覧
 ```
 
-**権限:** `fj.shop.create` (デフォルト: true)
+**権限:** `mce.shop.create` (デフォルト: true)
 
 **実行例:**
 ```
 プレイヤー: /shop list
-サーバー: [FJ Economy] りゅう の店舗一覧:
+サーバー: [Clusters MC Economy] りゅう の店舗一覧:
   NPC UUID: 550e8400-e29b-41d4-a716-446655440001 - DIAMOND: ¥100 (在庫: 50個)
   NPC UUID: 550e8400-e29b-41d4-a716-446655440002 - EMERALD: ¥500 (在庫: 30個)
 ```
 
 **出力形式:**
 ```
-[FJ Economy] {player_name} の店舗一覧:
+[Clusters MC Economy] {player_name} の店舗一覧:
   NPC UUID: {uuid} - {item}: {symbol}{price} (在庫: {stock}個)
 ```
 
@@ -248,12 +248,12 @@ ON DUPLICATE KEY UPDATE
 /shop info 550e8400-e29b-41d4-a716-446655440001
 ```
 
-**権限:** `fj.shop.create` (デフォルト: true)
+**権限:** `mce.shop.create` (デフォルト: true)
 
 **実行例:**
 ```
 プレイヤー: /shop info 550e8400-e29b-41d4-a716-446655440001
-サーバー: [FJ Economy] 店舗情報:
+サーバー: [Clusters MC Economy] 店舗情報:
   NPC UUID: 550e8400-e29b-41d4-a716-446655440001
   アイテム: DIAMOND
   価格: ¥100
@@ -271,13 +271,13 @@ ON DUPLICATE KEY UPDATE
 /shop setprice 550e8400-e29b-41d4-a716-446655440001 150
 ```
 
-**権限:** `fj.shop.create` (デフォルト: true)  
+**権限:** `mce.shop.create` (デフォルト: true)  
 **制限:** 自分の店舗のみ変更可能
 
 **実行例:**
 ```
 プレイヤー: /shop setprice 550e8400-e29b-41d4-a716-446655440001 150
-サーバー: [FJ Economy] 価格を ¥150 に設定しました
+サーバー: [Clusters MC Economy] 価格を ¥150 に設定しました
 ```
 
 **エラーケース:**
@@ -298,7 +298,7 @@ ON DUPLICATE KEY UPDATE
 /shop setstock 550e8400-e29b-41d4-a716-446655440001 100
 ```
 
-**権限:** `fj.shop.create` (デフォルト: true)  
+**権限:** `mce.shop.create` (デフォルト: true)  
 **制限:** 自分の店舗のみ
 
 ---
@@ -334,22 +334,22 @@ ON DUPLICATE KEY UPDATE
 /shop delete 550e8400-e29b-41d4-a716-446655440001
 ```
 
-**権限:** `fj.shop.delete` (デフォルト: op)
+**権限:** `mce.shop.delete` (デフォルト: op)
 
 ---
 
-## 4. 管理者コマンド (`/fjeadmin`)
+## 4. 管理者コマンド (`/mceadmin`)
 
-### 4.1 `/fjeadmin give <player> <amount>`
+### 4.1 `/mceadmin give <player> <amount>`
 
 **説明:** プレイヤーに所持金を付与します。
 
 **使用方法:**
 ```
-/fjeadmin give りゅう 10000
+/mceadmin give りゅう 10000
 ```
 
-**権限:** `fj.admin` (デフォルト: op)  
+**権限:** `mce.admin` (デフォルト: op)  
 **パラメータ:**
 
 | パラメータ | 型 | 説明 |
@@ -359,8 +359,8 @@ ON DUPLICATE KEY UPDATE
 
 **実行例:**
 ```
-管理者: /fjeadmin give りゅう 10000
-サーバー: [FJ Economy] りゅう に ¥10000 を付与しました
+管理者: /mceadmin give りゅう 10000
+サーバー: [Clusters MC Economy] りゅう に ¥10000 を付与しました
 ```
 
 **内部処理:**
@@ -373,21 +373,21 @@ ON DUPLICATE KEY UPDATE
 
 ---
 
-### 4.2 `/fjeadmin take <player> <amount>`
+### 4.2 `/mceadmin take <player> <amount>`
 
 **説明:** プレイヤーから所持金を没収します。
 
 **使用方法:**
 ```
-/fjeadmin take りゅう 5000
+/mceadmin take りゅう 5000
 ```
 
-**権限:** `fj.admin` (デフォルト: op)
+**権限:** `mce.admin` (デフォルト: op)
 
 **実行例:**
 ```
-管理者: /fjeadmin take りゅう 5000
-サーバー: [FJ Economy] りゅう から ¥5000 を没収しました
+管理者: /mceadmin take りゅう 5000
+サーバー: [Clusters MC Economy] りゅう から ¥5000 を没収しました
 ```
 
 **検証:**
@@ -400,42 +400,42 @@ if (新残高 < 0) {
 
 ---
 
-### 4.3 `/fjeadmin set <player> <amount>`
+### 4.3 `/mceadmin set <player> <amount>`
 
 **説明:** プレイヤーの残高を直接設定します。
 
 **使用方法:**
 ```
-/fjeadmin set りゅう 50000
+/mceadmin set りゅう 50000
 ```
 
-**権限:** `fj.admin` (デフォルト: op)
+**権限:** `mce.admin` (デフォルト: op)
 
 **実行例:**
 ```
-管理者: /fjeadmin set りゅう 50000
-サーバー: [FJ Economy] りゅう の残高を ¥50000 に設定しました
+管理者: /mceadmin set りゅう 50000
+サーバー: [Clusters MC Economy] りゅう の残高を ¥50000 に設定しました
 ```
 
 **危険性:** **全プレイヤーの残高を上書き可能。使用時は慎重に。**
 
 ---
 
-### 4.4 `/fjeadmin reload`
+### 4.4 `/mceadmin reload`
 
 **説明:** config.ymlを再読み込みしてプラグイン設定をリロードします。
 
 **使用方法:**
 ```
-/fjeadmin reload
+/mceadmin reload
 ```
 
-**権限:** `fj.reload` (デフォルト: op)
+**権限:** `mce.reload` (デフォルト: op)
 
 **実行例:**
 ```
-管理者: /fjeadmin reload
-サーバー: [FJ Economy] FJ Economy をリロードしました
+管理者: /mceadmin reload
+サーバー: [Clusters MC Economy] Clusters MC Economy をリロードしました
 ```
 
 **リロード対象:**
@@ -473,15 +473,15 @@ if (isDatabaseConfigChanged()) {
 ## 5. 権限体系（Permission Tree）
 
 ```
-fj.use
-  ├─ /fj balance
-  ├─ /fj pay
-  └─ /fj help
+mce.use
+  ├─ /mce balance
+  ├─ /mce pay
+  └─ /mce help
 
-fj.pay (fj.use に含まれる)
-  └─ /fj pay に特別権限は不要
+mce.pay (mce.use に含まれる)
+  └─ /mce pay に特別権限は不要
 
-fj.shop.create (デフォルト: true)
+mce.shop.create (デフォルト: true)
   ├─ /shop create
   ├─ /shop list
   ├─ /shop info
@@ -490,16 +490,16 @@ fj.shop.create (デフォルト: true)
   ├─ /shop addstock
   └─ /shop removestock
 
-fj.shop.delete (デフォルト: op)
+mce.shop.delete (デフォルト: op)
   └─ /shop delete
 
-fj.admin (デフォルト: op)
-  ├─ /fjeadmin give
-  ├─ /fjeadmin take
-  └─ /fjeadmin set
+mce.admin (デフォルト: op)
+  ├─ /mceadmin give
+  ├─ /mceadmin take
+  └─ /mceadmin set
 
-fj.reload (デフォルト: op)
-  └─ /fjeadmin reload
+mce.reload (デフォルト: op)
+  └─ /mceadmin reload
 ```
 
 ---
@@ -508,27 +508,27 @@ fj.reload (デフォルト: op)
 
 ```yaml
 permissions:
-  fj.use:
-    description: FJ Economy基本コマンド実行
+  mce.use:
+    description: Clusters MC Economy基本コマンド実行
     default: true
   
-  fj.pay:
+  mce.pay:
     description: プレイヤー間送金
     default: true
   
-  fj.shop.create:
+  mce.shop.create:
     description: ショップ作成・管理
     default: true
   
-  fj.shop.delete:
+  mce.shop.delete:
     description: ショップ削除
     default: op
   
-  fj.admin:
+  mce.admin:
     description: 管理者コマンド（give/take/set）
     default: op
   
-  fj.reload:
+  mce.reload:
     description: プラグイン再読込み
     default: op
 ```
@@ -540,18 +540,18 @@ permissions:
 ```
 # LuckPerms CLI で権限を設定する場合
 
-# デフォルトグループに fj.use を付与
-lp group default permission set fj.use true
+# デフォルトグループに mce.use を付与
+lp group default permission set mce.use true
 
-# VIP グループに fj.shop.create を制限（デフォルト許可から制外）
-lp group vip permission set fj.shop.create true
+# VIP グループに mce.shop.create を制限（デフォルト許可から制外）
+lp group vip permission set mce.shop.create true
 
 # Admin グループに全権限を付与
-lp group admin permission set fj.* true
+lp group admin permission set mce.* true
 
 # 特定プレイヤーに管理者権限を付与
-lp user りゅう permission set fj.admin true
-lp user りゅう permission set fj.reload true
+lp user りゅう permission set mce.admin true
+lp user りゅう permission set mce.reload true
 ```
 
 ---
@@ -562,10 +562,10 @@ lp user りゅう permission set fj.reload true
 
 | コマンド | 補完内容 | 例 |
 |---|---|---|
-| `/fj <tab>` | balance, pay, help | balance, pay |
-| `/fj pay <player> <tab>` | オンラインプレイヤー | Player1, Player2 |
-| `/fjeadmin <tab>` | give, take, set, reload | give, take, set |
-| `/fjeadmin give <player> <tab>` | オンラインプレイヤー | Player1, Player2 |
+| `/mce <tab>` | balance, pay, help | balance, pay |
+| `/mce pay <player> <tab>` | オンラインプレイヤー | Player1, Player2 |
+| `/mceadmin <tab>` | give, take, set, reload | give, take, set |
+| `/mceadmin give <player> <tab>` | オンラインプレイヤー | Player1, Player2 |
 | `/shop <tab>` | create, delete, list, info, setprice, ... | create, delete |
 | `/shop list <tab>` | オンラインプレイヤー | Player1, Player2 |
 

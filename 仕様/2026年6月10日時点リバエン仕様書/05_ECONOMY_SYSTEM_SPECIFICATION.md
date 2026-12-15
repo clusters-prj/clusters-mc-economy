@@ -1,4 +1,4 @@
-# FJ Economy - 経済システム仕様書
+# Clusters MC Economy - 経済システム仕様書
 
 **バージョン:** 1.0.7  
 **最終更新:** 2024-12-13  
@@ -8,7 +8,7 @@
 
 ## 1. 経済システム概要
 
-FJ Economyの経済システムは、**安全性・正確性・監査可能性** を三本柱とする通貨管理機構です。浮動小数点誤差を完全排除し、全トランザクションを記録可能な設計になっています。
+Clusters MC Economyの経済システムは、**安全性・正確性・監査可能性** を三本柱とする通貨管理機構です。浮動小数点誤差を完全排除し、全トランザクションを記録可能な設計になっています。
 
 ### 核心原則
 
@@ -50,7 +50,7 @@ public long getBalance(UUID playerUUID)
 ```java
 try (Connection conn = dbManager.getConnection();
      PreparedStatement stmt = conn.prepareStatement(
-         "SELECT balance FROM fje_balances WHERE uuid = ?")) {
+         "SELECT balance FROM mce_balances WHERE uuid = ?")) {
     stmt.setString(1, playerUUID.toString());
     ResultSet rs = stmt.executeQuery();
     
@@ -76,7 +76,7 @@ if (!allowNegative && amount < 0) {
 
 **内部SQL:**
 ```sql
-INSERT INTO fje_balances (uuid, player_name, balance)
+INSERT INTO mce_balances (uuid, player_name, balance)
 VALUES (?, ?, ?)
 ON DUPLICATE KEY UPDATE balance = ?, last_update = CURRENT_TIMESTAMP
 ```
@@ -103,10 +103,10 @@ public boolean sendMoney(UUID senderUUID, String senderName,
         │  BEGIN;
         │
         ├─ 送信者残高減
-        │  UPDATE fje_balances SET balance -= amount WHERE uuid = sender;
+        │  UPDATE mce_balances SET balance -= amount WHERE uuid = sender;
         │
         ├─ 受信者残高増
-        │  UPDATE fje_balances SET balance += amount WHERE uuid = receiver;
+        │  UPDATE mce_balances SET balance += amount WHERE uuid = receiver;
         │
         └─ コミット
            COMMIT;  // 全成功
@@ -258,7 +258,7 @@ public boolean processPurchase(UUID buyerUUID, String buyerName,
             // 3. 取引レコード記録
             String serverId = configManager.getServerId();
             try (PreparedStatement stmt = conn.prepareStatement(
-                    "INSERT INTO fje_transactions " +
+                    "INSERT INTO mce_transactions " +
                     "(timestamp, server_id, buyer_uuid, owner_uuid, item_id, " +
                     "amount, price_total, tax_amount, net_profit) " +
                     "VALUES (NOW(), ?, ?, ?, ?, ?, ?, ?, ?)")) {
@@ -275,7 +275,7 @@ public boolean processPurchase(UUID buyerUUID, String buyerName,
             
             // 4. 政府台帳記録
             try (PreparedStatement stmt = conn.prepareStatement(
-                    "INSERT INTO fje_government_ledger " +
+                    "INSERT INTO mce_government_ledger " +
                     "(timestamp, type, amount, description) " +
                     "VALUES (NOW(), ?, ?, ?)")) {
                 stmt.setString(1, "TAX_IN");
@@ -376,7 +376,7 @@ giveMoney(B, amount);    // Thread 2
 
 // ✅ デッドロック防止（キー順序統一）
 BEGIN TRANSACTION
-  UPDATE fje_balances WHERE uuid = ? ORDER BY uuid ASC FOR UPDATE;
+  UPDATE mce_balances WHERE uuid = ? ORDER BY uuid ASC FOR UPDATE;
   // 常に小さいUUID順に更新
 COMMIT;
 ```
@@ -432,14 +432,14 @@ public long getGovernmentBalance() {
 
 ### 6.4 政府台帳の活用
 
-全ての政府入出金は `fje_government_ledger` に記録：
+全ての政府入出金は `mce_government_ledger` に記録：
 
 ```sql
 SELECT 
     DATE(timestamp) AS date,
     SUM(CASE WHEN type LIKE '%IN' THEN amount ELSE 0 END) AS income,
     SUM(CASE WHEN type LIKE '%OUT' THEN amount ELSE 0 END) AS expense
-FROM fje_government_ledger
+FROM mce_government_ledger
 GROUP BY DATE(timestamp)
 ORDER BY date DESC;
 
@@ -478,7 +478,7 @@ setBalance(uuid, name, newBalance);
 複数サーバーでも全て同じDB（10.2.1.27）を参照するため、自動的にサーバー間送金が可能：
 
 ```
-MC1 プレイヤーA  →  DB（fjeconomy）  →  MC2 プレイヤーB
+MC1 プレイヤーA  →  DB（mceconomy）  →  MC2 プレイヤーB
     送金要求            同期実行          残高更新
 ```
 
@@ -571,7 +571,7 @@ public Map<UUID, Long> getMultipleBalances(List<UUID> playerUUIDs) {
     
     try (Connection conn = dbManager.getConnection();
          PreparedStatement stmt = conn.prepareStatement(
-             "SELECT uuid, balance FROM fje_balances WHERE uuid IN (" + 
+             "SELECT uuid, balance FROM mce_balances WHERE uuid IN (" + 
              placeholders + ")")) {
         
         for (int i = 0; i < playerUUIDs.size(); i++) {
@@ -605,7 +605,7 @@ SELECT
     COUNT(*) AS transactions,
     SUM(price_total) AS total_sales,
     SUM(net_profit) AS net_profit
-FROM fje_transactions
+FROM mce_transactions
 GROUP BY month, owner_uuid
 ORDER BY month DESC, net_profit DESC;
 ```
@@ -613,7 +613,7 @@ ORDER BY month DESC, net_profit DESC;
 ### 10.2 監査ログ（ログファイル）
 
 ```properties
-# plugins/FJEconomy/logs/economy.log
+# plugins/MCEconomy/logs/economy.log
 
 2024-12-13 10:15:30 [INFO] TRANSACTION: sender=uuid1, receiver=uuid2, amount=5000
 2024-12-13 10:15:31 [INFO] PURCHASE: buyer=uuid1, owner=uuid2, item=DIAMOND, price=100, tax=10

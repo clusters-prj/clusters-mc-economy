@@ -1,15 +1,15 @@
-# Web 仕様書（fjew / fjeapi）
+# Web 仕様書（mce-web / mce-api）
 
 2 つの Node.js (Express) アプリが共有 MariaDB（[DB.md](DB.md)）を直接読み書きする。Minecraft サーバーとの連携は DB 経由のみ。
 
 | アプリ | 場所 | ポート | 役割 |
 |---|---|---|---|
-| fjew | `Web/fjew` | 3200 固定 | 一般向けダッシュボード・送金・マーケットプレイス・アリーナ・管理画面 |
-| fjeapi | `Web/fjeapi` | 3000 固定 | 外部連携用 REST API（法人口座の API キー向け） |
+| mce-web | `Web/web` | 3200 固定 | 一般向けダッシュボード・送金・マーケットプレイス・アリーナ・管理画面 |
+| mce-api | `Web/api` | 3000 固定 | 外部連携用 REST API（法人口座の API キー向け） |
 
-起動は `npm install` → `node server.js`。接続情報は各アプリの `.env`（gitignore 済み）。本番の fjew は VM 105（Web-1）で pm2（プロセス名 `fjew`）。
+起動は `npm install` → `node server.js`。接続情報は各アプリの `.env`（gitignore 済み）。本番の mce-web は VM 105（Web-1）で pm2（プロセス名 `mce-web`）。
 
-## 1. fjew
+## 1. mce-web
 
 ### 1.1 環境変数
 
@@ -20,6 +20,7 @@
 | `SMTP_HOST` ほか `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `FROM_EMAIL` | `SMTP_HOST` が必須 | 認証・再設定メール |
 | `ADMIN_EMAILS` | - | 管理者のメールアドレス（カンマ区切り）。管理系 API の `requireAdmin` はこれで判定 |
 | `MARKETPLACE_TAX_RATE` / `MARKETPLACE_TAX_ROUNDING` | - | マーケットプレイス税率（%）と丸め（`HALF_UP` / `DOWN`）。**ゲーム内 config.yml の `economy.*` と必ず合わせる** |
+| `CURRENCY_NAME` | - | 画面に表示する通貨単位（既定は「円」） |
 | `COMMUNITY_SITE_URL` / `COMMUNITY_SITE_NAME` | - | フッターに出すコミュニティサイトのリンク。URL未設定なら非表示（名称の既定は「コミュニティサイト」） |
 | `MINESKIN_API_KEY` | - | スキン署名（mineskin.org）。無くても動くがレート制限が厳しい |
 | `GTM_ID` | - | Google Tag Manager |
@@ -47,10 +48,10 @@
 | `GET /api/auth/verify` | トークン検証で `web_users` を作成 |
 | `POST /api/auth/login` / `logout` | ログイン / ログアウト |
 | `POST /api/auth/forgot-password` / `reset-password` | 再設定（`password_resets`） |
-| `POST /api/auth/link` | ゲーム内 `/fj link` の 6 桁コードを消費して `account_links` に紐付け |
+| `POST /api/auth/link` | ゲーム内 `/mce link` の 6 桁コードを消費して `account_links` に紐付け |
 
 連携のルール:
-- コードは `link_codes` にあり、有効期限内であること。連携対象の UUID が `fje_balances` に存在すること。
+- コードは `link_codes` にあり、有効期限内であること。連携対象の UUID が `mce_balances` に存在すること。
 - 1 つの Minecraft アカウントは 1 つの Web アカウントにしか紐付けられない。
 - 1 つの Web アカウントに紐付けられるのは **Java 版 1 つ + 統合版 1 つまで**（UUID が `00000000-0000-0000-` で始まる、またはプレイヤー名が `.` で始まるものを Bedrock とみなす）。
 
@@ -64,7 +65,7 @@
 | `POST/GET /api/corporate-accounts/:uuid/api-keys`、`DELETE …/api-keys/:keyId` | 外部 API キーの発行・一覧・失効（自分の法人口座のみ。生キーは発行時に 1 度だけ表示） |
 | `POST /api/wallet/send` | 送金（`from_uuid` は自分の口座のみ、`to_player` は名前または UUID、整数の正の額） |
 
-法人口座の内部名は、実在プレイヤーの名前と衝突・なりすましを避けるため `あ<連番><表示名>`（`fje_balances.player_name`）になる。送金先の解決は `player_name` または UUID で行い、**削除済み法人口座は送金先に解決されない**。送金は `fje_transactions` に `server_id = WEB`、`item_id = WEB_PAYPAY` で記録（税なし）。
+法人口座の内部名は、実在プレイヤーの名前と衝突・なりすましを避けるため `あ<連番><表示名>`（`mce_balances.player_name`）になる。送金先の解決は `player_name` または UUID で行い、**削除済み法人口座は送金先に解決されない**。送金は `mce_transactions` に `server_id = WEB`、`item_id = WEB_PAYPAY` で記録（税なし）。
 
 ### 1.6 経済データ・管理
 
@@ -102,23 +103,23 @@ Web 上でデジタルデータ・ツールを売買する擬似 NFT 市場。�
 1. 購入元は自分の口座（未指定なら最初に連携した口座）。出品行を `FOR UPDATE` でロック。
 2. 自分自身の出品は不可。署名の無いスキン、`tool_code` の無いツールは不可。`unique` は 1 回、`limited` は `max_editions` まで。
 3. 税額を計算（`MARKETPLACE_TAX_RATE` / `MARKETPLACE_TAX_ROUNDING`）。出品者には `価格 − 税額`、政府口座に税額を加算し、台帳 `TAX_IN`（説明 `<タイトル> (MKT_<id>) from <購入者名>`）を記録。
-4. `minted_count` を compare-and-set で +1（行ロックとの二重ガード）、NFT を発行（`serial_number = minted_count + 1`）、`marketplace_transfers` に `from_uuid = NULL` で記録、`fje_transactions` に `server_id = WEB`、`item_id = MKT_<listing_id>` で記録。
+4. `minted_count` を compare-and-set で +1（行ロックとの二重ガード）、NFT を発行（`serial_number = minted_count + 1`）、`marketplace_transfers` に `from_uuid = NULL` で記録、`mce_transactions` に `server_id = WEB`、`item_id = MKT_<listing_id>` で記録。
 
 購入証明書: NFT ID と日付（JST）から `SESSION_SECRET` を鍵とした HMAC で 6 桁コードを毎回計算する。DB には保存せず、日付が変わるとコードが失効する（スクリーンショットの使い回し防止）。
 
 ### 1.8 ペットショップ
 
-CustomMobs プラグイン（別リポジトリ）が所有する `cm_pet_catalog` / `cm_pet_claims` を使う。カタログは `GET /api/pets/catalog`（公開）、購入は `POST /api/pets/purchase`。購入額は**全額を国庫の収入**にして台帳 `PET_SHOP_IN` を記録し、`fje_transactions` は `item_id = PET_<mob_type>`（owner = 政府）。受け取りはゲーム内の `/cmob claim`。これらのテーブルは Java 側が作るので、Paper サーバーが一度も起動していない環境ではエラーになる。
+CustomMobs プラグイン（別リポジトリ）が所有する `cm_pet_catalog` / `cm_pet_claims` を使う。カタログは `GET /api/pets/catalog`（公開）、購入は `POST /api/pets/purchase`。購入額は**全額を国庫の収入**にして台帳 `PET_SHOP_IN` を記録し、`mce_transactions` は `item_id = PET_<mob_type>`（owner = 政府）。受け取りはゲーム内の `/cmob claim`。これらのテーブルは Java 側が作るので、Paper サーバーが一度も起動していない環境ではエラーになる。
 
-## 2. fjeapi（外部 API）
+## 2. mce-api（外部 API）
 
-法人口座の所有者が fjew で発行した API キーで、残高照会・取引履歴・送金を自動化するための API。
+法人口座の所有者が mce-web で発行した API キーで、残高照会・取引履歴・送金を自動化するための API。
 
 ### 2.1 共通仕様
-- キー形式: `fjp_` + 48 桁の hex。発行時にのみ表示され、DB には SHA-256 ハッシュと末尾 4 桁（`key_hint`）だけを保存する。認証は `Authorization: Bearer fjp_...`。成功ごとに `last_used_at` を更新する。
+- キー形式: `mcp_` + 48 桁の hex。発行時にのみ表示され、DB には SHA-256 ハッシュと末尾 4 桁（`key_hint`）だけを保存する。認証は `Authorization: Bearer mcp_...`。成功ごとに `last_used_at` を更新する。
 - レート制限: 1 分あたり 60 リクエスト（`apiLimiter`）。
 - CORS は `*`（GET / POST / OPTIONS）。
-- `.env` は fjew と別に用意し、管理用に `API_MANAGEMENT_SECRET` が必要。
+- `.env` は mce-web と別に用意し、管理用に `API_MANAGEMENT_SECRET` が必要。
 - エラーは `sendServerError` で汎用メッセージに丸める。金額は `BigInt`（`parseAmount`）。
 
 ### 2.2 エンドポイント
@@ -132,13 +133,13 @@ CustomMobs プラグイン（別リポジトリ）が所有する `cm_pet_catalo
 | キー認証 | `POST /api/v1/wallet/send`（`to_player`, `amount`） | API キー |
 | 管理 | `POST /api/internal/keys/generate`、`GET /api/internal/keys`、`DELETE /api/internal/keys/:id` | `X-Management-Secret` ヘッダ |
 
-- 送金は `fje_transactions` に `server_id = API_BOT`、`item_id = BOT_TRANSFER` で記録する（税なし）。
+- 送金は `mce_transactions` に `server_id = API_BOT`、`item_id = BOT_TRANSFER` で記録する（税なし）。
 - 管理シークレットの比較は SHA-256 に潰してから `timingSafeEqual` で行う（時間差攻撃対策）。
 
 ## 3. 既知の差異・注意点
 
-- 公開 API（`/api/admin/economy/summary` と `/api/admin/government/ledger` を含む）の fjeapi 側は認証が無い。公開してよい情報かは運用で判断する。
-- fjeapi の `/api/v1/wallet/send` は、fjew の `/api/wallet/send` と違って**削除済み法人口座を送金先から除外しない**。
-- fjeapi の API キーの送金先は名前・UUID 指定のみで、自分宛て以外の制限は無い。
+- 公開 API（`/api/admin/economy/summary` と `/api/admin/government/ledger` を含む）の mce-api 側は認証が無い。公開してよい情報かは運用で判断する。
+- mce-api の `/api/v1/wallet/send` は、mce-web の `/api/wallet/send` と違って**削除済み法人口座を送金先から除外しない**。
+- mce-api の API キーの送金先は名前・UUID 指定のみで、自分宛て以外の制限は無い。
 - アリーナのベットは「最初に連携した UUID」固定の口座から引き落とされる（[アリーナ.md](アリーナ.md)）。
-- 税率の二重管理（fjew `.env` と Paper `config.yml`）。
+- 税率の二重管理（mce-web `.env` と Paper `config.yml`）。

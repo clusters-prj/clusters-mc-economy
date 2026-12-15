@@ -1,0 +1,13 @@
+# MCSkinBridge の設定
+# MCEconomy(Paper側)のconfig.ymlや Web/web の .env と同じ共有MariaDB(mceconomyデータベース)を指定する。
+# ここで指定したDBに接続できるユーザーには marketplace_listings / marketplace_nfts /
+# mce_active_skins テーブルへの参照権限が必要。
+database:
+  url: "jdbc:mariadb://10.2.1.27:3306/mceconomy"
+  username: "changeme"
+  password: "changeme"
+  pool_size: 4
+
+# mce_active_skins の問い合わせ結果をメモリキャッシュする秒数。
+# DBラウンドトリップを減らすためのものなので、この秒数だけスキン変更の反映が遅れる場合がある。
+skin_cache_ttl_seconds: 30

@@ -1,4 +1,4 @@
-# FJ Economy - システム概要書
+# Clusters MC Economy - システム概要書
 
 **バージョン:** 1.0.7  
 **最終更新:** 2024-12-13  
@@ -8,7 +8,7 @@
 
 ## 1. プロジェクト概要
 
-FJ Economyは、Proxmox上で運用される複数のPaper Minecraftサーバー間で通貨・経済データをリアルタイム同期する、完全独自設計の経済システムです。既存のVault等に依存せず、MariaDBを中央管理層として、Web連携が可能な構成になっています。
+Clusters MC Economyは、Proxmox上で運用される複数のPaper Minecraftサーバー間で通貨・経済データをリアルタイム同期する、完全独自設計の経済システムです。既存のVault等に依存せず、MariaDBを中央管理層として、Web連携が可能な構成になっています。
 
 ### 主な特徴
 
@@ -33,7 +33,7 @@ FJ Economyは、Proxmox上で運用される複数のPaper Minecraftサーバー
 │  ┌──────────────────┐    ┌─────────────────┐  │
 │  │  MC Server (MC1) │    │ MariaDB (10.2.  │  │
 │  │   10.2.1.28      │    │    1.27)        │  │
-│  │   VMID: 101      │    │   fjeconomy DB  │  │
+│  │   VMID: 101      │    │   mceconomy DB  │  │
 │  │   Paper 1.21+    │    │                 │  │
 │  └──────────────────┘    └─────────────────┘  │
 │                                                  │
@@ -182,21 +182,21 @@ configManager.getInt("database.pool_size", 10);
 
 ```
 権限ツリー：
-├─ fj.use (全プレイヤー)
-│  ├─ /fj balance
-│  ├─ /fj pay
-│  └─ /fj help
+├─ mce.use (全プレイヤー)
+│  ├─ /mce balance
+│  ├─ /mce pay
+│  └─ /mce help
 │
-├─ fj.shop.create (全プレイヤー)
+├─ mce.shop.create (全プレイヤー)
 │  └─ /shop create <...>
 │
-├─ fj.admin (OP)
-│  ├─ /fjeadmin give
-│  ├─ /fjeadmin take
-│  ├─ /fjeadmin set
-│  └─ /fjeadmin reload
+├─ mce.admin (OP)
+│  ├─ /mceadmin give
+│  ├─ /mceadmin take
+│  ├─ /mceadmin set
+│  └─ /mceadmin reload
 │
-└─ fj.shop.delete (OP)
+└─ mce.shop.delete (OP)
    └─ /shop delete <...>
 ```
 

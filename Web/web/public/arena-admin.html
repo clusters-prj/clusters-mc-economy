@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MCペイ | アリーナ管理</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="/js/theme.js"></script>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body class="bg-gray-100 min-h-screen flex flex-col justify-between font-sans">
+    <header class="mce-header">
+        <div class="mce-header__inner">
+            <div class="flex items-center gap-2">
+                <button id="backBtn" class="mce-back" aria-label="戻る">←</button>
+                <h1 class="mce-logo">アリーナ管理</h1>
+            </div>
+            <button id="logoutBtn" class="mce-navbtn">ログアウト</button>
+        </div>
+    </header>
+
+    <main class="max-w-md w-full mx-auto px-4 py-6 flex-grow space-y-6">
+        <div id="forbidden" class="hidden bg-white rounded-2xl shadow-sm p-8 text-center text-gray-400 text-sm">
+            管理者権限がありません
+        </div>
+
+        <div id="adminContent" class="hidden space-y-6">
+            <section class="bg-white rounded-2xl shadow-sm p-4 space-y-3">
+                <h2 class="text-sm font-bold text-gray-500">新規イベント作成</h2>
+                <input id="fName" type="text" placeholder="イベント名（例: 第1回闘技場大会）" class="w-full border rounded-xl px-3 py-2 text-sm">
+                <input id="fWorld" type="text" placeholder="ワールド名（例: world）" class="w-full border rounded-xl px-3 py-2 text-sm">
+                <div class="grid grid-cols-3 gap-2">
+                    <input id="fX" type="number" placeholder="X" class="border rounded-xl px-3 py-2 text-sm">
+                    <input id="fY" type="number" placeholder="Y" class="border rounded-xl px-3 py-2 text-sm">
+                    <input id="fZ" type="number" placeholder="Z" class="border rounded-xl px-3 py-2 text-sm">
+                </div>
+                <input id="fRadius" type="number" min="1" placeholder="半径（ブロック）" class="w-full border rounded-xl px-3 py-2 text-sm">
+                <input id="fPrize" type="number" min="0" placeholder="優勝賞金（0で賞金なし）" class="w-full border rounded-xl px-3 py-2 text-sm">
+                <input id="fParticipants" type="text" placeholder="対戦プレイヤー名をカンマ区切りで（例: Alice,Bob）" class="w-full border rounded-xl px-3 py-2 text-sm">
+                <div>
+                    <label for="fLoadout" class="text-xs text-gray-500">初期装備（任意）。1行1アイテム、「アイテムID:個数」。防具・盾は自動で装備されます</label>
+                    <textarea id="fLoadout" rows="5" placeholder="DIAMOND_SWORD:1&#10;DIAMOND_CHESTPLATE:1&#10;COOKED_BEEF:16" class="w-full border rounded-xl px-3 py-2 text-sm font-mono"></textarea>
+                </div>
+                <button id="createEventBtn" class="w-full mce-btn-primary py-3">イベントを作成</button>
+            </section>
+
+            <section>
+                <h2 class="text-sm font-bold text-gray-500 mb-2">イベント一覧</h2>
+                <div id="eventList" class="space-y-3"></div>
+            </section>
+        </div>
+    </main>
+
+    <footer class="mce-footer">
+        <div class="mce-footer__links">
+            <a data-community-link href="#" target="_blank" rel="noopener" hidden></a>
+            <span data-community-sep class="mce-footer__sep" hidden>|</span>
+            <a href="https://discord.gg/UXpPWxyq2" target="_blank" rel="noopener">Discord</a>
+        </div>
+        &copy; 2026 Clusters MC Economy / clusters-prj.com<br>
+        また、表示される通貨は仮想のものであり、現実での取引に使用できるものではありません。
+    </footer>
+
+    <script src="/js/common.js"></script>
+    <script src="/js/arena-admin.js"></script>
+</body>
+</html>

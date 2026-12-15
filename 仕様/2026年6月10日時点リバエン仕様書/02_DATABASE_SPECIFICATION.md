@@ -1,4 +1,4 @@
-# FJ Economy - データベース仕様書
+# Clusters MC Economy - データベース仕様書
 
 **バージョン:** 1.0.7  
 **最終更新:** 2024-12-13  
@@ -8,14 +8,14 @@
 
 ## 1. 概要
 
-FJ Economyのデータベースは MariaDB 8.0+ で構成され、4つのコアテーブルと複数のインデックスで経済データを管理します。全通貨値は **BIGINT** で厳密に管理し、浮動小数点誤差を完全排除します。
+Clusters MC Economyのデータベースは MariaDB 8.0+ で構成され、4つのコアテーブルと複数のインデックスで経済データを管理します。全通貨値は **BIGINT** で厳密に管理し、浮動小数点誤差を完全排除します。
 
 ### 接続情報
 
 ```
 Host:     10.2.1.27
 Port:     3306
-Database: fjeconomy
+Database: mceconomy
 Charset:  utf8mb4 (Unicode対応)
 Collation: utf8mb4_unicode_ci
 ```
@@ -24,23 +24,23 @@ Collation: utf8mb4_unicode_ci
 
 | テーブル | 主キー | 役割 |
 |---|---|---|
-| `fje_balances` | `uuid` | プレイヤー・政府の残高管理 |
-| `fje_shops` | `(npc_uuid, server_id)` | NPC店舗の設定・在庫 |
-| `fje_transactions` | `id` | 全取引レシート（監査証跡） |
-| `fje_government_ledger` | `id` | 政府収支台帳 |
+| `mce_balances` | `uuid` | プレイヤー・政府の残高管理 |
+| `mce_shops` | `(npc_uuid, server_id)` | NPC店舗の設定・在庫 |
+| `mce_transactions` | `id` | 全取引レシート（監査証跡） |
+| `mce_government_ledger` | `id` | 政府収支台帳 |
 
 ---
 
 ## 2. テーブル定義
 
-### 2.1 fje_balances（プレイヤー残高台帳）
+### 2.1 mce_balances（プレイヤー残高台帳）
 
 プレイヤーと政府の通貨残高を一元管理。全サーバー間で共有される最重要テーブル。
 
 #### CREATE文
 
 ```sql
-CREATE TABLE IF NOT EXISTS fje_balances (
+CREATE TABLE IF NOT EXISTS mce_balances (
     uuid UUID PRIMARY KEY 
         DEFAULT '00000000-0000-0000-0000-000000000000',
     player_name VARCHAR(255) NOT NULL,
@@ -74,30 +74,30 @@ CREATE TABLE IF NOT EXISTS fje_balances (
 
 ```sql
 -- プレイヤーの残高を確認
-SELECT balance FROM fje_balances WHERE uuid = '550e8400-e29b-41d4-a716-446655440000';
+SELECT balance FROM mce_balances WHERE uuid = '550e8400-e29b-41d4-a716-446655440000';
 
 -- プレイヤー名から残高を検索
-SELECT balance FROM fje_balances WHERE player_name = 'りゅう';
+SELECT balance FROM mce_balances WHERE player_name = 'りゅう';
 
 -- 政府口座の残高を確認
-SELECT balance FROM fje_balances WHERE uuid = '00000000-0000-0000-0000-000000000001';
+SELECT balance FROM mce_balances WHERE uuid = '00000000-0000-0000-0000-000000000001';
 
 -- 長者番付（残高TOP10）
-SELECT player_name, balance FROM fje_balances 
+SELECT player_name, balance FROM mce_balances 
 WHERE uuid != '00000000-0000-0000-0000-000000000001'  -- 政府を除外
 ORDER BY balance DESC LIMIT 10;
 ```
 
 ---
 
-### 2.2 fje_shops（NPC店舗設定）
+### 2.2 mce_shops（NPC店舗設定）
 
 NPCショップの設定情報と在庫を管理。各サーバーのNPC毎に1レコード。
 
 #### CREATE文
 
 ```sql
-CREATE TABLE IF NOT EXISTS fje_shops (
+CREATE TABLE IF NOT EXISTS mce_shops (
     npc_uuid UUID NOT NULL,
     server_id VARCHAR(20) NOT NULL,
     owner_uuid UUID NOT NULL,
@@ -109,7 +109,7 @@ CREATE TABLE IF NOT EXISTS fje_shops (
     INDEX idx_owner (owner_uuid),
     INDEX idx_item (item_material),
     FOREIGN KEY (owner_uuid) 
-        REFERENCES fje_balances(uuid)
+        REFERENCES mce_balances(uuid)
 ) ENGINE=InnoDB 
   DEFAULT CHARSET=utf8mb4 
   COLLATE=utf8mb4_unicode_ci;
@@ -130,7 +130,7 @@ CREATE TABLE IF NOT EXISTS fje_shops (
 #### 主キー・外部キー
 
 - **主キー:** `(npc_uuid, server_id)` → 同じNPC IDでも異なるサーバーなら別レコード
-- **外部キー:** `owner_uuid` → `fje_balances(uuid)`（店主は必ずプレイヤー口座を持つ）
+- **外部キー:** `owner_uuid` → `mce_balances(uuid)`（店主は必ずプレイヤー口座を持つ）
 
 #### インデックス
 
@@ -144,33 +144,33 @@ CREATE TABLE IF NOT EXISTS fje_shops (
 
 ```sql
 -- 特定NPCの店舗情報を確認
-SELECT * FROM fje_shops 
+SELECT * FROM mce_shops 
 WHERE npc_uuid = '550e8400-e29b-41d4-a716-446655440001' 
 AND server_id = 'mc1';
 
 -- プレイヤーの全店舗一覧
 SELECT npc_uuid, item_material, price, stock 
-FROM fje_shops 
+FROM mce_shops 
 WHERE owner_uuid = '550e8400-e29b-41d4-a716-446655440000'
 AND server_id = 'mc1';
 
 -- ダイヤモンドを販売している店舗
 SELECT owner_uuid, npc_uuid, price, stock 
-FROM fje_shops 
+FROM mce_shops 
 WHERE item_material = 'DIAMOND' 
 ORDER BY price ASC;
 ```
 
 ---
 
-### 2.3 fje_transactions（取引レシート）
+### 2.3 mce_transactions（取引レシート）
 
 全ての売買取引を記録。監査証跡・Web分析用の詳細ログ。
 
 #### CREATE文
 
 ```sql
-CREATE TABLE IF NOT EXISTS fje_transactions (
+CREATE TABLE IF NOT EXISTS mce_transactions (
     id INT AUTO_INCREMENT PRIMARY KEY,
     timestamp DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     server_id VARCHAR(20) NOT NULL,
@@ -185,9 +185,9 @@ CREATE TABLE IF NOT EXISTS fje_transactions (
     INDEX idx_buyer (buyer_uuid),
     INDEX idx_owner (owner_uuid),
     FOREIGN KEY (buyer_uuid) 
-        REFERENCES fje_balances(uuid),
+        REFERENCES mce_balances(uuid),
     FOREIGN KEY (owner_uuid) 
-        REFERENCES fje_balances(uuid)
+        REFERENCES mce_balances(uuid)
 ) ENGINE=InnoDB 
   DEFAULT CHARSET=utf8mb4 
   COLLATE=utf8mb4_unicode_ci;
@@ -235,7 +235,7 @@ price_total = tax_amount + net_profit  (常に成立)
 ```sql
 -- プレイヤーの購入履歴（最近10件）
 SELECT timestamp, item_id, amount, price_total 
-FROM fje_transactions 
+FROM mce_transactions 
 WHERE buyer_uuid = '550e8400-e29b-41d4-a716-446655440000'
 ORDER BY timestamp DESC LIMIT 10;
 
@@ -244,7 +244,7 @@ SELECT
     DATE(timestamp) AS sale_date,
     SUM(net_profit) AS daily_profit,
     COUNT(*) AS transaction_count
-FROM fje_transactions
+FROM mce_transactions
 WHERE owner_uuid = '550e8400-e29b-41d4-a716-446655440000'
 GROUP BY DATE(timestamp)
 ORDER BY sale_date DESC;
@@ -255,21 +255,21 @@ SELECT
     COUNT(*) AS count,
     SUM(price_total) AS total_sales,
     SUM(tax_amount) AS total_tax
-FROM fje_transactions
+FROM mce_transactions
 WHERE DATE(timestamp) = CURDATE()
 GROUP BY server_id;
 ```
 
 ---
 
-### 2.4 fje_government_ledger（政府財政台帳）
+### 2.4 mce_government_ledger（政府財政台帳）
 
 政府口座の全入出金を記録。国庫の透明性確保・経済監視用。
 
 #### CREATE文
 
 ```sql
-CREATE TABLE IF NOT EXISTS fje_government_ledger (
+CREATE TABLE IF NOT EXISTS mce_government_ledger (
     id INT AUTO_INCREMENT PRIMARY KEY,
     timestamp DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     type VARCHAR(20) NOT NULL,
@@ -318,7 +318,7 @@ SELECT
     type,
     COUNT(*) AS count,
     SUM(amount) AS total
-FROM fje_government_ledger
+FROM mce_government_ledger
 WHERE DATE(timestamp) = CURDATE() AND type = 'TAX_IN'
 GROUP BY type;
 
@@ -327,7 +327,7 @@ SELECT
     DATE_FORMAT(timestamp, '%Y-%m') AS month,
     SUM(CASE WHEN type LIKE '%IN' THEN amount ELSE 0 END) AS income,
     SUM(CASE WHEN type LIKE '%OUT' THEN amount ELSE 0 END) AS expense
-FROM fje_government_ledger
+FROM mce_government_ledger
 GROUP BY month
 ORDER BY month DESC;
 
@@ -335,7 +335,7 @@ ORDER BY month DESC;
 SELECT 
     DATE(timestamp) AS date,
     SUM(CASE WHEN type LIKE '%IN' THEN amount ELSE -amount END) AS net_flow
-FROM fje_government_ledger
+FROM mce_government_ledger
 WHERE timestamp >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)
 GROUP BY DATE(timestamp)
 ORDER BY date DESC;
@@ -383,11 +383,11 @@ MariaDB 8.0.22以降の `UUID` 型を使用することで、自動的に内部�
 -- 例：商品購入
 START TRANSACTION;
 
-  UPDATE fje_balances SET balance = balance - 100 WHERE uuid = '買い手';
-  UPDATE fje_balances SET balance = balance + 90 WHERE uuid = '売り手';
-  UPDATE fje_balances SET balance = balance + 10 WHERE uuid = '政府';
-  INSERT INTO fje_transactions (...) VALUES (...);
-  INSERT INTO fje_government_ledger (...) VALUES (...);
+  UPDATE mce_balances SET balance = balance - 100 WHERE uuid = '買い手';
+  UPDATE mce_balances SET balance = balance + 90 WHERE uuid = '売り手';
+  UPDATE mce_balances SET balance = balance + 10 WHERE uuid = '政府';
+  INSERT INTO mce_transactions (...) VALUES (...);
+  INSERT INTO mce_government_ledger (...) VALUES (...);
 
 COMMIT;  -- 全ステップ成功
 -- エラー時: ROLLBACK;
@@ -396,12 +396,12 @@ COMMIT;  -- 全ステップ成功
 ### 4.2 金額の整合性
 
 ```
-fje_transactions における必須条件：
+mce_transactions における必須条件：
   price_total = tax_amount + net_profit
 
 プレイヤー残高の満額・不足チェック：
   before_update: 
-    SELECT balance FROM fje_balances WHERE uuid = ? FOR UPDATE;
+    SELECT balance FROM mce_balances WHERE uuid = ? FOR UPDATE;
     if (balance >= amount) {
       // 更新許可
     }
@@ -410,11 +410,11 @@ fje_transactions における必須条件：
 ### 4.3 外部キー制約
 
 ```sql
--- fje_shops.owner_uuid → fje_balances.uuid
-ALTER TABLE fje_shops 
+-- mce_shops.owner_uuid → mce_balances.uuid
+ALTER TABLE mce_shops 
 ADD CONSTRAINT fk_shop_owner 
 FOREIGN KEY (owner_uuid) 
-REFERENCES fje_balances(uuid);
+REFERENCES mce_balances(uuid);
 
 -- 店主が削除されても自動削除せず、orphan化させない
 -- （政府口座には削除禁止フラグを設定）
@@ -430,7 +430,7 @@ REFERENCES fje_balances(uuid);
 
 ```java
 public void createTables() throws SQLException {
-    // fje_balances, fje_shops, fje_transactions, fje_government_ledger
+    // mce_balances, mce_shops, mce_transactions, mce_government_ledger
     // を順序立てて CREATE TABLE IF NOT EXISTS で作成
 }
 ```
@@ -439,7 +439,7 @@ public void createTables() throws SQLException {
 
 ```bash
 # 毎日深夜にフルバックアップ（cron推奨）
-mysqldump -h 10.2.1.27 -u fjeconomy -p fjeconomy > /backups/fjeconomy_$(date +%Y%m%d).sql
+mysqldump -h 10.2.1.27 -u mceconomy -p mceconomy > /backups/mceconomy_$(date +%Y%m%d).sql
 
 # 増分バックアップ（オプション）
 mysqlbinlog --start-datetime='2024-12-13 00:00:00' /var/log/mysql/mysql-bin.* > /backups/incremental.sql
@@ -449,13 +449,13 @@ mysqlbinlog --start-datetime='2024-12-13 00:00:00' /var/log/mysql/mysql-bin.* > 
 
 ```sql
 -- インデックス最適化（月1回）
-OPTIMIZE TABLE fje_balances, fje_shops, fje_transactions, fje_government_ledger;
+OPTIMIZE TABLE mce_balances, mce_shops, mce_transactions, mce_government_ledger;
 
 -- 統計更新
-ANALYZE TABLE fje_balances, fje_shops, fje_transactions, fje_government_ledger;
+ANALYZE TABLE mce_balances, mce_shops, mce_transactions, mce_government_ledger;
 
 -- 古いトランザクション削除（90日以上前、オプション）
-DELETE FROM fje_transactions WHERE timestamp < DATE_SUB(CURDATE(), INTERVAL 90 DAY);
+DELETE FROM mce_transactions WHERE timestamp < DATE_SUB(CURDATE(), INTERVAL 90 DAY);
 ```
 
 ---
@@ -468,20 +468,20 @@ DELETE FROM fje_transactions WHERE timestamp < DATE_SUB(CURDATE(), INTERVAL 90 D
 
 | インデックス | カバリング | 想定クエリ |
 |---|---|---|
-| PRIMARY (uuid) | ✅ | SELECT * FROM fje_balances WHERE uuid = ? |
-| idx_name | ✅ | SELECT balance FROM fje_balances WHERE player_name = ? |
-| idx_owner (shop) | ✅ | SELECT * FROM fje_shops WHERE owner_uuid = ? AND server_id = ? |
-| idx_timestamp | ❌ | SELECT * FROM fje_transactions WHERE timestamp BETWEEN ? AND ? |
+| PRIMARY (uuid) | ✅ | SELECT * FROM mce_balances WHERE uuid = ? |
+| idx_name | ✅ | SELECT balance FROM mce_balances WHERE player_name = ? |
+| idx_owner (shop) | ✅ | SELECT * FROM mce_shops WHERE owner_uuid = ? AND server_id = ? |
+| idx_timestamp | ❌ | SELECT * FROM mce_transactions WHERE timestamp BETWEEN ? AND ? |
 
 ### 6.2 クエリ最適化
 
 ```sql
 -- ❌ 遅い（フルテーブルスキャン）
-SELECT * FROM fje_transactions 
+SELECT * FROM mce_transactions 
 WHERE buyer_uuid = ? AND timestamp > DATE_SUB(NOW(), INTERVAL 30 DAY);
 
 -- ✅ 速い（複合インデックス推奨）
-SELECT * FROM fje_transactions 
+SELECT * FROM mce_transactions 
 WHERE timestamp > DATE_SUB(NOW(), INTERVAL 30 DAY) AND buyer_uuid = ?;
 -- インデックス: (timestamp, buyer_uuid)
 ```
@@ -502,7 +502,7 @@ database:
 ### 7.1 テーブルが見つからない
 
 ```
-[ERROR] java.sql.SQLException: Table 'fjeconomy.fje_balances' doesn't exist
+[ERROR] java.sql.SQLException: Table 'mceconomy.mce_balances' doesn't exist
 ```
 
 **原因:** プラグイン初期化時にテーブル作成が失敗した。
@@ -510,9 +510,9 @@ database:
 **解決:**
 ```sql
 -- 手動でテーブルを再作成
-DROP DATABASE IF EXISTS fjeconomy;
-CREATE DATABASE fjeconomy CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-GRANT ALL PRIVILEGES ON fjeconomy.* TO 'fjeconomy'@'%';
+DROP DATABASE IF EXISTS mceconomy;
+CREATE DATABASE mceconomy CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+GRANT ALL PRIVILEGES ON mceconomy.* TO 'mceconomy'@'%';
 
 -- プラグインを再起動（自動作成）
 ```
@@ -528,7 +528,7 @@ GRANT ALL PRIVILEGES ON fjeconomy.* TO 'fjeconomy'@'%';
 **解決:**
 ```sql
 -- 店主アカウントを先に作成
-INSERT INTO fje_balances (uuid, player_name, balance) 
+INSERT INTO mce_balances (uuid, player_name, balance) 
 VALUES (UUID(), 'shopowner', 1000);
 
 -- その後、ショップを作成
@@ -548,7 +548,7 @@ VALUES (UUID(), 'shopowner', 1000);
 - `FOR UPDATE` クローズを使用
 
 ```sql
-SELECT balance FROM fje_balances WHERE uuid = ? FOR UPDATE;
+SELECT balance FROM mce_balances WHERE uuid = ? FOR UPDATE;
 -- ← ロック獲得してから更新
 ```
 
@@ -564,7 +564,7 @@ SELECT
     TABLE_NAME,
     ROUND(((DATA_LENGTH + INDEX_LENGTH) / 1024 / 1024), 2) AS size_mb
 FROM INFORMATION_SCHEMA.TABLES
-WHERE TABLE_SCHEMA = 'fjeconomy';
+WHERE TABLE_SCHEMA = 'mceconomy';
 
 -- コネクション状況
 SHOW PROCESSLIST;

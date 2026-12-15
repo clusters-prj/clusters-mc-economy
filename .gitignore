@@ -14,10 +14,10 @@ npm-debug.log*
 .env.*.local
 
 # マーケットプレイス: ユーザーがアップロードした実データ本体・プレビュー画像（非公開・容量が大きいためgit管理しない）
-Web/fjew/uploads/marketplace/*
-!Web/fjew/uploads/marketplace/.gitkeep
-Web/fjew/public/uploads/marketplace-previews/*
-!Web/fjew/public/uploads/marketplace-previews/.gitkeep
+Web/web/uploads/marketplace/*
+!Web/web/uploads/marketplace/.gitkeep
+Web/web/public/uploads/marketplace-previews/*
+!Web/web/public/uploads/marketplace-previews/.gitkeep
 
 .DS_Store
 Thumbs.db

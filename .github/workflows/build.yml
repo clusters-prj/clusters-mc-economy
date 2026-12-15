@@ -1,4 +1,4 @@
-name: FJE Build
+name: MC Economy Build
 
 # 公開先は pom のバージョンが -SNAPSHOT かどうかだけで決まる (タグは使わない)
 #   -SNAPSHOT のバージョン (全ブランチ)
