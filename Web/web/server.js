@@ -109,6 +109,26 @@ app.use(express.json());
 
 // 外部連携API (旧 Web/api)。独自のCORS(全許可)を持つため、下のCORS設定・セッションより前にマウントする
 app.use('/api/v1', require('./ext-api'));
+
+// ==========================================
+// Liquid Glass 版メイン画面(frontend/ をビルドした glass-dist/)
+// ==========================================
+// 管理画面の設定 web.glass_ui(既定オフ)で切り替える。
+//  - オン: / と /main が、転送せずにガラス版の画面を返す(URLは / や /main のまま。JS/CSS は /glass/assets/ から)
+//          /main?classic=1 で従来表示(不具合時の逃げ道)
+//  - オフ: / は従来どおり(/login へ)、/main も従来表示。/glass/ は管理者だけが確認用に開ける
+//  - ビルド結果(glass-dist/index.html)が無いときは、オンでも従来表示のまま(メイン画面を壊さない)
+const GLASS_DIR = path.join(__dirname, 'glass-dist');
+const glassBuilt = () => fs.existsSync(path.join(GLASS_DIR, 'index.html'));
+const glassEnabled = () => settings.get('web.glass_ui') === 'true';
+const useGlass = (req) => glassEnabled() && glassBuilt() && req.query.classic !== '1';
+const sendGlassIndex = (res) => {
+    res.set('Cache-Control', 'no-cache'); // 配置し直したらすぐ反映されるように
+    res.sendFile(path.join(GLASS_DIR, 'index.html'));
+};
+// 静的配信(public/index.html = /login への転送)より先に、トップ(/)を処理する
+app.get('/', (req, res, next) => (useGlass(req) ? sendGlassIndex(res) : next()));
+
 app.use(express.static(path.join(__dirname, 'public')));
 
 // フッター等に出す公開サイト設定 (共有DBの設定。未設定ならリンクは表示されない)
@@ -786,19 +806,20 @@ app.get('/login', (req, res) => {
 app.get('/reset-password', (req, res) => {
     sendHtmlWithGTM(path.join(__dirname, 'public', 'reset-password.html'), res);
 });
-// Liquid Glass 版(frontend/ をビルドした glass-dist/)。管理画面の設定 web.glass_ui で切り替える。
-//  - オン: /main が /glass/ に切り替わる(/main?classic=1 で従来表示。不具合時の逃げ道)
-//  - オフ: /glass/ は管理者だけが開ける(確認用)。一般ユーザーは /main へ戻す
-//  - ビルド結果(glass-dist/index.html)が無いときは、オンでも従来表示のまま(メイン画面を壊さない)
-const GLASS_DIR = path.join(__dirname, 'glass-dist');
-const glassBuilt = () => fs.existsSync(path.join(GLASS_DIR, 'index.html'));
-const glassEnabled = () => settings.get('web.glass_ui') === 'true';
+// Liquid Glass 版の配信(上の「Liquid Glass 版」の節を参照)
 app.use('/glass', async (req, res, next) => {
-    if (glassEnabled() || await isAdminSession(req)) return next();
+    const isIndex = req.path === '/' || req.path === '/index.html';
+    if (glassEnabled()) {
+        // オン: 画面の正規URLは / (と /main)。/glass/ そのものは / に寄せる。JS/CSS などは通す
+        if (isIndex && glassBuilt()) return res.redirect('/');
+        return next();
+    }
+    // オフ: 管理者だけが確認用に開ける
+    if (await isAdminSession(req)) return next();
     res.redirect('/main');
 }, express.static(GLASS_DIR));
 app.get('/main', (req, res) => {
-    if (glassEnabled() && glassBuilt() && req.query.classic !== '1') return res.redirect('/glass/');
+    if (useGlass(req)) return sendGlassIndex(res);
     sendHtmlWithGTM(path.join(__dirname, 'public', 'main.html'), res);
 });
 app.get('/history', (req, res) => {
