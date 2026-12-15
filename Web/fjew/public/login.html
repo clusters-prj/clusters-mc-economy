@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ふじゅ〜ペイ | ログイン</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="/js/theme.js"></script>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body class="bg-gray-100 min-h-screen flex flex-col justify-between font-sans">
+    <header class="fj-header">
+        <div class="fj-header__inner">
+            <h1 class="fj-logo">
+                <span class="fj-logo__mark">ふじゅ〜</span> ペイ
+            </h1>
+        </div>
+    </header>
+
+    <main class="max-w-md w-full mx-auto px-4 py-6 flex-grow">
+        <div id="loginSection" class="bg-white rounded-2xl shadow-md p-6 mt-4">
+            <h2 class="text-xl font-bold text-gray-800 mb-6 text-center">ログイン</h2>
+            <div id="verifyErrorBox" class="hidden bg-red-50 border border-red-200 rounded-xl p-3 mb-4 text-red-700 text-xs">
+                <p id="verifyErrorMessage" class="font-bold"></p>
+                <p id="verifyErrorCodeText" class="mt-1 text-[10px] text-red-500 font-mono"></p>
+            </div>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-gray-500 mb-1">メールアドレス</label>
+                    <input type="email" id="loginEmail" class="w-full border border-gray-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-brand-600" placeholder="example@clusters-prj.com">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-gray-500 mb-1">パスワード</label>
+                    <input type="password" id="loginPassword" class="w-full border border-gray-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-brand-600" placeholder="••••••••">
+                    <p class="text-right mt-1">
+                        <a href="#" id="toForgotPassword" class="text-[11px] text-gray-400 hover:text-brand-600 hover:underline">パスワードをお忘れですか？</a>
+                    </p>
+                </div>
+                <button id="submitLogin" class="w-full fj-btn-primary py-3">ログイン</button>
+                <p class="text-center text-xs text-gray-500 mt-4">
+                    アカウントをお持ちでないですか？ <a href="#" id="toRegister" class="text-brand-600 font-bold hover:underline">新規登録</a>
+                </p>
+            </div>
+        </div>
+
+        <div id="registerSection" class="hidden bg-white rounded-2xl shadow-md p-6 mt-4">
+            <h2 class="text-xl font-bold text-gray-800 mb-6 text-center">アカウント新規作成</h2>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-gray-500 mb-1">メールアドレス</label>
+                    <input type="email" id="registerEmail" class="w-full border border-gray-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-brand-600" placeholder="example@clusters-prj.com">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-gray-500 mb-1">パスワード</label>
+                    <input type="password" id="registerPassword" class="w-full border border-gray-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-brand-600" placeholder="••••••••">
+                </div>
+                <button id="submitRegister" class="w-full fj-btn-primary py-3">アカウント作成</button>
+                <p class="text-center text-xs text-gray-500 mt-4">
+                    既にアカウントをお持ちですか？ <a href="#" id="toLogin" class="text-brand-600 font-bold hover:underline">ログインはこちら</a>
+                </p>
+            </div>
+        </div>
+
+        <div id="forgotPasswordSection" class="hidden bg-white rounded-2xl shadow-md p-6 mt-4">
+            <h2 class="text-xl font-bold text-gray-800 mb-2 text-center">パスワード再設定</h2>
+            <p class="text-center text-xs text-gray-500 mb-6 leading-relaxed">登録済みのメールアドレスを入力してください。再設定用のリンクをお送りします。</p>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-gray-500 mb-1">メールアドレス</label>
+                    <input type="email" id="forgotEmail" class="w-full border border-gray-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-brand-600" placeholder="example@clusters-prj.com">
+                </div>
+                <button id="submitForgotPassword" class="w-full fj-btn-primary py-3">再設定メールを送信</button>
+                <p class="text-center text-xs text-gray-500 mt-4">
+                    <a href="#" id="toLoginFromForgot" class="text-brand-600 font-bold hover:underline">ログイン画面に戻る</a>
+                </p>
+            </div>
+        </div>
+
+        <div id="forgotPendingSection" class="hidden bg-white rounded-2xl shadow-md p-6 mt-4 text-center">
+            <div class="w-16 h-16 bg-brand-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <svg class="w-8 h-8 text-brand-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 19v-8.93a2 2 0 01.89-1.664l8-5.333a2 2 0 012.22 0l8 5.333A2 2 0 0121 10.07V19M3 19a2 2 0 002 2h14a2 2 0 002-2M3 19l6.75-4.5M21 19l-6.75-4.5M3 10l6.75 4.5M21 10l-6.75 4.5m0 0l-2.25-1.5a2 2 0 00-2.22 0l-2.25 1.5"></path>
+                </svg>
+            </div>
+            <h2 class="text-xl font-bold text-gray-800 mb-2">メールを送信しました</h2>
+            <p class="text-xs text-gray-500 mb-6 leading-relaxed">
+                登録されているメールアドレスの場合、パスワード再設定用のリンクが届きます。メール内のリンクをクリックしてください。もし届かない場合は迷惑メールフォルダもご確認ください。
+            </p>
+            <button id="backToLoginFromForgotPending" class="w-full bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold py-3 rounded-xl shadow-sm transition">ログイン画面に戻る</button>
+        </div>
+
+        <div id="verifyPendingSection" class="hidden bg-white rounded-2xl shadow-md p-6 mt-4 text-center">
+            <div class="w-16 h-16 bg-brand-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <svg class="w-8 h-8 text-brand-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 19v-8.93a2 2 0 01.89-1.664l8-5.333a2 2 0 012.22 0l8 5.333A2 2 0 0121 10.07V19M3 19a2 2 0 002 2h14a2 2 0 002-2M3 19l6.75-4.5M21 19l-6.75-4.5M3 10l6.75 4.5M21 10l-6.75 4.5m0 0l-2.25-1.5a2 2 0 00-2.22 0l-2.25 1.5"></path>
+                </svg>
+            </div>
+            <h2 class="text-xl font-bold text-gray-800 mb-2">確認メールを送信しました</h2>
+            <p class="text-xs text-gray-500 mb-6 leading-relaxed">
+                <span id="sentEmailAddress" class="font-bold text-gray-700"></span> 宛に送信された認証メール内の確認リンクをクリックして、登録を完了してください。もし届かない場合は迷惑メールフォルダもご確認ください。
+            </p>
+            <button id="backToLoginFromPending" class="w-full bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold py-3 rounded-xl shadow-sm transition">ログイン画面に戻る</button>
+        </div>
+    </main>
+
+    <footer class="fj-footer">
+        <div class="fj-footer__links">
+            <a href="https://web-kaguya.clusters-prj.com" target="_blank" rel="noopener">MCツクヨミコミュニティサイト</a>
+            <span class="fj-footer__sep">|</span>
+            <a href="https://discord.gg/UXpPWxyq2" target="_blank" rel="noopener">Discord</a>
+        </div>
+        &copy; 2026 FJ Economy / clusters-prj.com<br>
+        これはファンによる非公式サイトであり、公式による許可・賛同を得たものではありません。<br>
+        また、表示される通貨は仮想のものであり、現実での取引に使用できるものではありません。
+    </footer>
+
+    <script src="/js/common.js" data-cfasync="false"></script>
+    <script src="/js/login.js" data-cfasync="false"></script>
+</body>
+</html>

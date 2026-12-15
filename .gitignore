@@ -1,0 +1,23 @@
+# ビルド成果物
+target/
+*.class
+dependency-reduced-pom.xml
+
+# Node.js
+node_modules/
+npm-debug.log*
+*.log
+
+# 環境変数・シークレット
+.env
+.env.local
+.env.*.local
+
+# マーケットプレイス: ユーザーがアップロードした実データ本体・プレビュー画像（非公開・容量が大きいためgit管理しない）
+Web/fjew/uploads/marketplace/*
+!Web/fjew/uploads/marketplace/.gitkeep
+Web/fjew/public/uploads/marketplace-previews/*
+!Web/fjew/public/uploads/marketplace-previews/.gitkeep
+
+.DS_Store
+Thumbs.db
