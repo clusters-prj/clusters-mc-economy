@@ -25,7 +25,7 @@ BigInt.prototype.toJSON = function() {
 };
 
 const app = express();
-const PORT = 3200;
+const PORT = parseInt(process.env.PORT || '3200', 10); // 本番は 3200 固定。テスト時だけ PORT で変える
 
 // ==========================================
 // 2. 定数 ＆ 環境変数チェック

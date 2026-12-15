@@ -1,0 +1,155 @@
+// 実際の server.js を起動して、Liquid Glass 版の切り替え(web.glass_ui)とルーティングを確かめる。
+// ブラウザは使わない。ガラス版のビルド結果(glass-dist/)が無ければ、中身が空のスタブを一時的に置く。
+const { describe, it, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+const bcrypt = require('bcrypt');
+const { resetDatabase, createPool, serverEnv } = require('./helpers');
+
+const WEB = path.join(__dirname, '..');
+const GLASS_DIR = path.join(WEB, 'glass-dist');
+const PORT = 3299;
+const BASE = `http://127.0.0.1:${PORT}`;
+const H = { 'X-Forwarded-Proto': 'https' }; // 本番はプロキシ(HTTPS)の背後。Cookie の secure のため
+
+// server.js の GLASS_PAGES と同じ(増やしたら両方に足す)
+const PAGES = ['/main', '/login', '/reset-password', '/history', '/settings', '/marketplace', '/marketplace-item', '/marketplace-sell', '/my-collection',
+    '/marketplace-certificate', '/marketplace-verify', '/pet-shop', '/arena', '/admin', '/admin/government', '/admin/settings', '/arena-admin', '/build-admin', '/tool-admin'];
+
+describe('Liquid Glass 版の切り替え(実サーバー)', () => {
+    let proc, pool, stubbed = false, admin, user;
+
+    const get = async (p, cookie) => {
+        const r = await fetch(BASE + p, { redirect: 'manual', headers: { ...H, ...(cookie ? { Cookie: cookie } : {}) } });
+        return { s: r.status, loc: r.headers.get('location'), setCookie: r.headers.getSetCookie(), text: await r.text() };
+    };
+    // ガラス版の index.html が参照している JS のパス。実ビルドでもスタブでも動くように、HTMLから取り出す
+    // (オンの間は /glass/ 自体が / に転送されるので、オフの間に取っておく)
+    let asset = '';
+    const isGlass = (r) => r.s === 200 && r.text.includes('id="root"') && r.text.includes('/glass/assets/');
+    const isIndexRedirect = (r) => r.s === 200 && r.text.includes("window.location.replace('/login')");
+    const login = async (email) => {
+        const r = await fetch(BASE + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json', ...H }, body: JSON.stringify({ email, password: 'pw12345' }) });
+        assert.equal(r.status, 200, `${email} でログインできる`);
+        await new Promise((res) => setTimeout(res, 300)); // セッションファイルの書き込み待ち
+        return r.headers.getSetCookie()[0].split(';')[0];
+    };
+    const setGlass = async (value) => (await fetch(BASE + '/api/admin/settings', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json', ...H, Cookie: admin }, body: JSON.stringify({ values: { 'web.glass_ui': value } }),
+    })).status;
+
+    before(async () => {
+        await resetDatabase();
+        pool = createPool();
+        const hash = await bcrypt.hash('pw12345', 10);
+        await pool.query("INSERT INTO web_users (email, password_hash) VALUES ('admin@example.com', ?), ('user@example.com', ?)", [hash, hash]);
+
+        if (!fs.existsSync(path.join(GLASS_DIR, 'index.html'))) {
+            stubbed = true;
+            fs.mkdirSync(path.join(GLASS_DIR, 'assets'), { recursive: true });
+            fs.writeFileSync(path.join(GLASS_DIR, 'index.html'), '<!doctype html><div id="root"></div><script type="module" src="/glass/assets/app.js"></script>');
+            fs.writeFileSync(path.join(GLASS_DIR, 'assets', 'app.js'), '// stub');
+        }
+        proc = spawn('node', ['server.js'], { cwd: WEB, env: serverEnv() });
+        let log = '';
+        await new Promise((resolve, reject) => {
+            const timer = setTimeout(() => reject(new Error('server.js が起動しませんでした:\n' + log)), 20000);
+            const on = (d) => { log += d; if (/running on port/.test(log)) { clearTimeout(timer); resolve(); } };
+            proc.stdout.on('data', on);
+            proc.stderr.on('data', on);
+            proc.on('exit', (c) => reject(new Error(`server.js が終了しました(${c}):\n${log}`)));
+        });
+        admin = await login('admin@example.com');
+        user = await login('user@example.com');
+    });
+
+    after(async () => {
+        if (proc) proc.kill();
+        if (pool) await pool.end();
+        if (stubbed) fs.rmSync(GLASS_DIR, { recursive: true, force: true });
+        fs.rmSync(path.join(WEB, 'sessions'), { recursive: true, force: true });
+    });
+
+    it('/api/user/me の is_admin(管理リンクの出し分け用)', async () => {
+        assert.equal(JSON.parse((await get('/api/user/me', admin)).text).is_admin, true);
+        assert.equal(JSON.parse((await get('/api/user/me', user)).text).is_admin, false);
+    });
+
+    it('オフ(既定): 従来どおり。/glass/ は管理者だけ', async () => {
+        assert.ok(isIndexRedirect(await get('/')));
+        for (const p of ['/main', '/login', '/history']) assert.ok(!isGlass(await get(p, user)), p);
+        assert.equal((await get('/main', user)).text.includes('お金を送る'), true);
+        const asUser = await get('/glass/', user);
+        assert.deepEqual([asUser.s, asUser.loc], [302, '/main']);
+        assert.ok(isGlass(await get('/glass/', admin)), '管理者は確認用に開ける');
+        asset = (await get('/glass/', admin)).text.match(/\/glass\/assets\/[^"']+/)[0];
+        assert.equal((await get(asset, user)).s, 302, 'ファイルも一般には出さない');
+        assert.equal((await get(asset, admin)).s, 200);
+    });
+
+    it('設定の変更は管理者だけ', async () => {
+        const r = await fetch(BASE + '/api/admin/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json', ...H, Cookie: user }, body: JSON.stringify({ values: { 'web.glass_ui': 'true' } }) });
+        assert.equal(r.status, 403);
+        const list = JSON.parse((await get('/api/admin/settings', admin)).text);
+        const item = list.groups.flatMap((g) => g.items).find((i) => i.key === 'web.glass_ui');
+        assert.deepEqual([item.type, item.value], ['bool', 'false']);
+    });
+
+    it('オン: / と全ページが、転送せずにガラス版(SPA)を返す', async () => {
+        assert.equal(await setGlass('true'), 200);
+        assert.ok(isGlass(await get('/')));
+        assert.equal((await get('/')).s, 200);
+        for (const p of PAGES) assert.ok(isGlass(await get(p, user)), `${p} がガラス版を返す`);
+        assert.equal((await get('/main')).s, 200, '転送ではなく直接返す');
+    });
+
+    it('オン: 設計図プレビューと API 仕様書は従来ページのまま', async () => {
+        assert.ok((await get('/marketplace-preview')).text.includes('three'));
+        assert.ok((await get('/api-docs')).text.includes('swagger'));
+    });
+
+    it('オン: ?classic=1 で従来表示になり、Cookie で保たれる。?classic=0 で解除', async () => {
+        const first = await get('/main?classic=1', user);
+        assert.ok(first.text.includes('お金を送る'));
+        const cookie = first.setCookie.find((c) => c.startsWith('mce_classic=1'));
+        assert.ok(cookie, 'Cookie が付く');
+        assert.match(cookie, /HttpOnly/i);
+        const jar = `${user}; mce_classic=1`;
+        for (const p of ['/', '/history', '/marketplace']) assert.ok(!isGlass(await get(p, jar)), `${p} は従来表示のまま`);
+        const back = await get('/history?classic=0', jar);
+        assert.ok(isGlass(back), '?classic=0 ならガラス版に戻る');
+        assert.ok(back.setCookie.some((c) => /^mce_classic=;/.test(c) || /mce_classic=.*Expires=Thu, 01 Jan 1970/i.test(c)), 'Cookie を消す');
+    });
+
+    it('オン: /glass/ の画面そのものは / に寄せる。JS/CSS は一般にも出す', async () => {
+        for (const p of ['/glass/', '/glass/index.html']) assert.deepEqual([(await get(p, user)).s, (await get(p, user)).loc], [302, '/']);
+        assert.equal((await get(asset, user)).s, 200);
+    });
+
+    it('オン・ビルド結果なし: 従来表示のまま(サイトを壊さない)。戻せば再起動なしで復活', async () => {
+        fs.renameSync(GLASS_DIR, GLASS_DIR + '.off');
+        try {
+            assert.ok(isIndexRedirect(await get('/')));
+            assert.ok((await get('/main', user)).text.includes('お金を送る'));
+        } finally {
+            fs.renameSync(GLASS_DIR + '.off', GLASS_DIR);
+        }
+        assert.ok(isGlass(await get('/')));
+    });
+
+    it('オフに戻す', async () => {
+        assert.equal(await setGlass('false'), 200);
+        assert.ok(isIndexRedirect(await get('/')));
+        assert.ok(!isGlass(await get('/main', user)));
+        assert.equal((await get('/glass/', user)).s, 302);
+        const row = await pool.query("SELECT setting_value, updated_by FROM mce_settings WHERE setting_key = 'web.glass_ui'");
+        assert.deepEqual([row[0].setting_value, row[0].updated_by], ['false', 'admin@example.com']);
+    });
+
+    it('外部API(/api/v1)は認証が要り、管理シークレットが無ければ管理エンドポイントは無効', async () => {
+        assert.equal((await get('/api/v1/wallet/me')).s, 401);
+        assert.equal((await get('/api/v1/internal/keys')).s, 403);
+    });
+});

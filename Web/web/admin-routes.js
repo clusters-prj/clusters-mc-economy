@@ -4,6 +4,8 @@
 // 政府台帳(mce_government_ledger)の金額は常に正の値で、入金か出金かは type で決まる。
 // 種類を増やしたら LEDGER_TYPES に足すこと(Java側: GovernmentManager / BuildRewardManager / EconomyManager)。
 
+const crypto = require('crypto');
+
 const LEDGER_TYPES = [
     { type: 'TAX_IN', label: '税収', direction: 'in' },
     { type: 'PET_SHOP_IN', label: 'ペットショップ収入', direction: 'in' },
@@ -273,6 +275,150 @@ function registerAdminRoutes(app, deps) {
             await conn.commit();
             console.log(`[Government] ${action} amount=${amount} by=${by} reason=${note}`);
             res.json({ success: true, message });
+        } catch (err) {
+            await conn.rollback().catch(() => {});
+            throw err;
+        }
+    }));
+
+    // ==========================================
+    // 政府: 一括給付(複数プレイヤー / 全員へ同額)
+    // ==========================================
+    // 「下見」(書き込みなし)で全行を検証し、「実行」は1つのトランザクションで、全部成功するか何もしないか。
+    // 実行は下見と同じ入力を受け取り、サーバー側で検証し直す(クライアントの検証結果は信用しない)。
+    // 下見のときの件数・合計(expected_*)と食い違っていたら、状況が変わったとみなして実行しない。
+    const bulkLimiter = createLimiter(10 * 60 * 1000, 10);
+    const BULK_MAX_ROWS = 500;    // リスト指定の最大行数
+    const BULK_ALL_MAX = 5000;    // 全員モードの最大人数
+
+    // 入力を検証して、給付計画(行ごとの結果・件数・合計)を作る。lock=true なら受取人の行をロックする(実行時)。
+    async function buildBulkPlan(conn, body, lock) {
+        const mode = body && body.mode;
+        if (mode !== 'list' && mode !== 'all') throw new UserError('モードが正しくありません');
+        const common = String((body && body.reason) || '').trim();
+        if (!common) throw new UserError('共通の理由を入力してください');
+        if (common.length > 100) throw new UserError('理由は100文字以内で入力してください');
+        const commonAmount = parseAmount(body && body.amount);
+        const forUpdate = lock ? ' FOR UPDATE' : '';
+        const notDeletedCorp = '(c.minecraft_uuid IS NULL OR c.deleted_at IS NULL)';
+        const items = [];
+
+        if (mode === 'all') {
+            if (commonAmount === null || commonAmount <= 0n) throw new UserError('金額は1以上の整数で指定してください');
+            if (commonAmount > MAX_AMOUNT) throw new UserError('金額が大きすぎます(上限は1人あたり1兆です)');
+            // 法人口座は「プレイヤー」ではないので全員モードでは除く(政府口座も除く)
+            const all = await conn.query(
+                `SELECT b.uuid, b.player_name FROM mce_balances b
+                   LEFT JOIN corporate_accounts c ON c.minecraft_uuid = b.uuid
+                  WHERE b.uuid != ? AND c.minecraft_uuid IS NULL ORDER BY b.player_name${forUpdate}`, [GOV_UUID]);
+            if (all.length === 0) throw new UserError('給付できるプレイヤーがいません');
+            if (all.length > BULK_ALL_MAX) throw new UserError(`対象が多すぎます(${all.length}人。上限は${BULK_ALL_MAX}人)`);
+            all.forEach((r, i) => items.push({ index: i + 1, input: r.player_name, uuid: r.uuid, name: r.player_name, amount: commonAmount, reason: common }));
+        } else {
+            const rows = body.rows;
+            if (!Array.isArray(rows) || rows.length === 0) throw new UserError('給付先のリストが空です');
+            if (rows.length > BULK_MAX_ROWS) throw new UserError(`行が多すぎます(${rows.length}行。上限は${BULK_MAX_ROWS}行)`);
+            const keys = new Set();
+            for (const r of rows) {
+                const k = String((r && r.to) || '').trim().toLowerCase();
+                if (k) keys.add(k);
+            }
+            const list = [...keys];
+            const byKey = new Map(); // 小文字の名前/UUID -> 該当アカウントの配列
+            if (list.length > 0) {
+                const ph = list.map(() => '?').join(',');
+                const found = await conn.query(
+                    `SELECT b.uuid, b.player_name FROM mce_balances b
+                       LEFT JOIN corporate_accounts c ON c.minecraft_uuid = b.uuid
+                      WHERE b.uuid != ? AND ${notDeletedCorp} AND (b.player_name IN (${ph}) OR b.uuid IN (${ph}))${forUpdate}`,
+                    [GOV_UUID, ...list, ...list]);
+                for (const f of found) {
+                    for (const key of new Set([String(f.player_name).toLowerCase(), String(f.uuid).toLowerCase()])) {
+                        if (!byKey.has(key)) byKey.set(key, []);
+                        if (!byKey.get(key).some((x) => x.uuid === f.uuid)) byKey.get(key).push(f);
+                    }
+                }
+            }
+            const seen = new Set();
+            rows.forEach((r, i) => {
+                const input = String((r && r.to) || '').trim();
+                const item = { index: i + 1, input, uuid: null, name: null, amount: null, reason: String((r && r.reason) || '').trim() || common };
+                const amt = parseAmount(r && r.amount !== undefined && r.amount !== '' ? r.amount : body.amount);
+                if (!input) item.error = '給付先が空です';
+                else if (amt === null || amt <= 0n) item.error = '金額は1以上の整数で指定してください';
+                else if (amt > MAX_AMOUNT) item.error = '金額が大きすぎます(上限は1人あたり1兆です)';
+                else if (item.reason.length > 100) item.error = '理由は100文字以内にしてください';
+                else {
+                    item.amount = amt;
+                    const hit = byKey.get(input.toLowerCase()) || [];
+                    if (hit.length === 0) item.error = 'プレイヤーが見つかりません';
+                    else if (hit.length > 1) item.error = '同じ名前のアカウントが複数あります(UUIDで指定してください)';
+                    else if (seen.has(hit[0].uuid)) item.error = '同じプレイヤーが重複しています';
+                    else {
+                        item.uuid = hit[0].uuid;
+                        item.name = hit[0].player_name;
+                        seen.add(item.uuid);
+                    }
+                }
+                items.push(item);
+            });
+        }
+
+        let total = 0n;
+        for (const it of items) if (!it.error && it.amount !== null) total += it.amount;
+        const gov = await conn.query(`SELECT balance FROM mce_balances WHERE uuid = ?${forUpdate}`, [GOV_UUID]);
+        if (gov.length === 0) throw new UserError('政府口座が見つかりません。Minecraft サーバーを一度起動してください');
+        const balance = BigInt(gov[0].balance);
+        const errors = items.filter((i) => i.error);
+        return {
+            mode, items, total, count: items.length, errors, balance,
+            shortfall: total > balance, after: balance - total, ok: errors.length === 0 && total <= balance && total > 0n,
+        };
+    }
+
+    const planView = (plan) => ({
+        mode: plan.mode, ok: plan.ok, count: plan.count, total: plan.total, balance: plan.balance, after: plan.after,
+        shortfall: plan.shortfall, error_count: plan.errors.length,
+        // 画面に返す行数は絞る(全員モードは数千行になりうる)。件数・合計は全体の値
+        items: (plan.mode === 'all' ? plan.items.slice(0, 20) : plan.items).map((i) => ({
+            index: i.index, input: i.input, name: i.name, uuid: i.uuid, amount: i.amount, reason: i.reason, error: i.error || null,
+        })),
+        truncated: plan.mode === 'all' && plan.items.length > 20,
+    });
+
+    app.post('/api/admin/government/bulk/preview', ...admin, handle(async (req, res, conn) => {
+        res.json(planView(await buildBulkPlan(conn, req.body, false)));
+    }));
+
+    app.post('/api/admin/government/bulk/execute', ...admin, bulkLimiter, handle(async (req, res, conn) => {
+        const adminRow = await conn.query('SELECT email FROM web_users WHERE id = ?', [req.session.webUserId]);
+        const by = adminRow.length ? adminRow[0].email : `user#${req.session.webUserId}`;
+        const batchId = crypto.randomBytes(3).toString('hex');
+
+        await conn.beginTransaction();
+        try {
+            // 政府口座を先にロックして、同時に実行された一括給付・入出金と直列にする
+            await conn.query('SELECT balance FROM mce_balances WHERE uuid = ? FOR UPDATE', [GOV_UUID]);
+            const plan = await buildBulkPlan(conn, req.body, true);
+            if (plan.errors.length > 0) {
+                const sample = plan.errors.slice(0, 3).map((e) => `${e.index}行目 ${e.input}: ${e.error}`).join(' / ');
+                throw new UserError(`問題のある行が ${plan.errors.length} 件あるため、実行しませんでした(${sample})`);
+            }
+            if (plan.total > plan.balance) throw new UserError(`政府口座の残高が不足しています(必要 ${plan.total} / 残高 ${plan.balance})`);
+            if (plan.total <= 0n) throw new UserError('給付する金額がありません');
+            const b = req.body || {};
+            if (String(b.expected_total ?? '') !== String(plan.total) || Number(b.expected_count) !== plan.count) {
+                throw new UserError('下見のあとで状況が変わりました(対象や金額が一致しません)。もう一度「下見」から行ってください', 409);
+            }
+
+            await conn.query('UPDATE mce_balances SET balance = balance - ? WHERE uuid = ?', [plan.total, GOV_UUID]);
+            await conn.batch('UPDATE mce_balances SET balance = balance + ? WHERE uuid = ?', plan.items.map((i) => [i.amount, i.uuid]));
+            await conn.batch(
+                "INSERT INTO mce_government_ledger (timestamp, type, amount, description) VALUES (NOW(), 'FUND_DISTRIBUTE', ?, ?)",
+                plan.items.map((i) => [i.amount, `To: ${i.name} - ${i.reason} [Web一括 #${batchId}: ${by}]`]));
+            await conn.commit();
+            console.log(`[Government] bulk ${plan.mode} #${batchId} count=${plan.count} total=${plan.total} by=${by}`);
+            res.json({ success: true, batch_id: batchId, count: plan.count, total: plan.total, message: `${plan.count} 人に、合計 ${plan.total} を給付しました` });
         } catch (err) {
             await conn.rollback().catch(() => {});
             throw err;

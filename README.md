@@ -20,3 +20,13 @@ cd Web/web/frontend && npm ci && npm run build   # Liquid Glass 版フロント 
 ```
 
 各 Web は `.env.example` を元に `.env` を用意する。
+
+## テスト
+
+Web のテスト(管理API・一括給付・Liquid Glass 版の切り替え・画面・実サーバーでの通し)は [`Web/web/test/README.md`](Web/web/test/README.md)。
+MariaDB 10.7 以上が要る(`TEST_DB_*` で指定。テスト用DBは毎回作り直すので、名前は `_test` で終わるものだけ使える)。CI は `.github/workflows/test-web.yml`。
+
+```bash
+cd Web/web && npm ci && npm test                                  # 管理API・切り替え
+cd Web/web/frontend && npm ci && npm run build && npm run test:ui && npm run test:e2e   # 画面・通し
+```

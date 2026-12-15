@@ -216,6 +216,114 @@ async function runOp() {
     }
 }
 
+// ---- 一括給付 ----
+let bulkMode = 'list';
+let bulkPreview = null;
+
+// 1行1人「名前またはUUID,金額,理由(省略可)」。カンマ/タブ区切り、引用符つきのセルも可。
+// 空行・# で始まる行・先頭の見出し行(2列目に「金額」/amount)は無視する。
+function splitBulkLine(line) {
+    const out = []; let cur = ''; let quoted = false;
+    for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (quoted) {
+            if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+            else if (ch === '"') quoted = false;
+            else cur += ch;
+        } else if (ch === '"' && cur === '') quoted = true;
+        else if (ch === ',' || ch === '\t') { out.push(cur.trim()); cur = ''; }
+        else cur += ch;
+    }
+    out.push(cur.trim());
+    return out;
+}
+function parseBulkText(text) {
+    const rows = [];
+    text.replace(/^\uFEFF/, '').split(/\r?\n/).forEach((raw, i) => {
+        const line = raw.trim();
+        if (!line || line.startsWith('#')) return;
+        const cols = splitBulkLine(line);
+        if (rows.length === 0 && i < 3 && cols[1] !== undefined && !/^[\d,\s]+$/.test(cols[1]) && /金額|amount/i.test(cols[1])) return;
+        const row = { to: cols[0] || '' };
+        const amount = (cols[1] || '').replace(/[,\s]/g, '');
+        if (amount) row.amount = amount;
+        const reason = cols.slice(2).join(',').trim();
+        if (reason) row.reason = reason;
+        rows.push(row);
+    });
+    return rows;
+}
+function bulkBody() {
+    return {
+        mode: bulkMode,
+        reason: el('bulkReason').value.trim(),
+        amount: el('bulkAmount').value.replace(/[,\s]/g, ''),
+        ...(bulkMode === 'list' ? { rows: parseBulkText(el('bulkText').value) } : {}),
+    };
+}
+function bulkMsg(text, ok) {
+    el('bulkMsg').textContent = text;
+    el('bulkMsg').className = `text-xs min-h-[1rem] ${ok ? 'text-emerald-600' : 'text-red-600'}`;
+}
+function bulkInvalidate() { bulkPreview = null; el('bulkPreview').classList.add('hidden'); }
+function setBulkMode(mode) {
+    bulkMode = mode;
+    document.querySelectorAll('.bulkTab').forEach((b) => {
+        b.className = `bulkTab flex-1 py-2 rounded-lg ${b.dataset.mode === mode ? 'bg-white text-brand-700 shadow-sm' : 'text-gray-500'}`;
+    });
+    el('bulkListRow').classList.toggle('hidden', mode !== 'list');
+    el('bulkAllHelp').classList.toggle('hidden', mode !== 'all');
+    el('bulkAmountLabel').innerHTML = mode === 'all' ? '1人あたりの金額（<span class="unit"></span>）' : '共通の金額（<span class="unit"></span>・任意）';
+    document.querySelectorAll('.unit').forEach((e) => { e.textContent = unit; });
+    bulkInvalidate();
+    bulkMsg('', true);
+}
+async function runBulkPreview() {
+    const { res, data } = await window.mce.fetchJson('/api/admin/government/bulk/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(bulkBody()) });
+    if (!res.ok) { bulkInvalidate(); return bulkMsg(data.error || '下見に失敗しました', false); }
+    bulkPreview = data;
+    bulkMsg('', true);
+    el('bulkSummary').innerHTML = [['対象', `${data.count} 人`], ['合計', `${window.mce.formatYen(num(data.total))} ${unit}`], ['政府の残高', `${window.mce.formatYen(num(data.balance))} ${unit}`], ['実行後の残高', `${window.mce.formatYen(num(data.after))} ${unit}`]]
+        .map(([k, v]) => `<div class="bg-gray-50 rounded-xl px-3 py-2"><dt class="text-gray-400">${k}</dt><dd class="font-black">${esc(v)}</dd></div>`).join('');
+    const warns = [];
+    if (data.shortfall) warns.push('合計が政府の残高を超えているので、実行できません。');
+    if (data.error_count > 0) warns.push(`問題のある行が ${data.error_count} 件あります。直してからもう一度下見してください（1行でも問題があると、実行されません）。`);
+    el('bulkWarn').textContent = warns.join(' ');
+    el('bulkWarn').classList.toggle('hidden', warns.length === 0);
+    el('bulkItems').innerHTML = data.items.map((i) => `<li class="flex justify-between gap-3 py-1.5">
+        <span class="min-w-0"><span class="text-gray-400 mr-2">${i.index}</span><b class="break-all">${esc(i.name || i.input || '(空)')}</b>
+        ${i.error ? `<span class="block text-red-600">${esc(i.error)}</span>` : `<span class="block text-gray-400 break-words">${esc(i.reason)}</span>`}</span>
+        <b class="whitespace-nowrap ${i.error ? 'text-red-600' : ''}">${i.amount ? `${window.mce.formatYen(num(i.amount))} ${esc(unit)}` : '-'}</b></li>`).join('');
+    el('bulkTrunc').classList.toggle('hidden', !data.truncated);
+    el('bulkExecBtn').disabled = !data.ok;
+    el('bulkExecBtn').classList.toggle('opacity-50', !data.ok);
+    el('bulkPreview').classList.remove('hidden');
+}
+async function runBulkExecute() {
+    if (!bulkPreview || !bulkPreview.ok) return;
+    const total = `${window.mce.formatYen(num(bulkPreview.total))} ${unit}`;
+    const line = bulkMode === 'all'
+        ? `プレイヤー全員（${bulkPreview.count}人）に、1人あたり ${window.mce.formatYen(num(el('bulkAmount').value.replace(/[,\s]/g, '')))} ${unit}（合計 ${total}）を給付します。`
+        : `${bulkPreview.count}人に、合計 ${total} を給付します。`;
+    if (!confirm(`${line}\n理由: ${el('bulkReason').value.trim()}\n実行後の政府の残高: ${window.mce.formatYen(num(bulkPreview.after))} ${unit}\n\n全員分が一度に反映され、取り消せません。1人でも問題があれば、何も実行されません。`)) return;
+    el('bulkExecBtn').disabled = true;
+    const { res, data } = await window.mce.fetchJson('/api/admin/government/bulk/execute', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...bulkBody(), expected_total: bulkPreview.total, expected_count: bulkPreview.count }),
+    });
+    bulkInvalidate();
+    if (!res.ok) return bulkMsg(data.error || '実行に失敗しました', false);
+    bulkMsg(`${data.message}（一括ID #${data.batch_id}）`, true);
+    ['bulkText', 'bulkAmount', 'bulkReason'].forEach((id) => { el(id).value = ''; });
+    page = 1;
+    await Promise.all([loadOverview(), loadStats(), loadLedger()]);
+}
+document.querySelectorAll('.bulkTab').forEach((b) => b.addEventListener('click', () => setBulkMode(b.dataset.mode)));
+['bulkText', 'bulkAmount', 'bulkReason'].forEach((id) => el(id).addEventListener('input', () => { bulkInvalidate(); bulkMsg('', true); }));
+el('bulkFile').addEventListener('change', async (e) => { const f = e.target.files[0]; if (f) { el('bulkText').value = await f.text(); bulkInvalidate(); } });
+el('bulkPreviewBtn').addEventListener('click', runBulkPreview);
+el('bulkExecBtn').addEventListener('click', runBulkExecute);
+
 // ---- 初期化 ----
 el('backBtn').addEventListener('click', () => { window.location.href = '/admin'; });
 el('logoutBtn').addEventListener('click', async () => {
@@ -246,6 +354,7 @@ async function init() {
     const { data: cfg } = await window.mce.fetchJson('/api/site-config');
     setUnit(cfg.currencyName || '円');
     setOp('add');
+    setBulkMode('list');
     await Promise.all([loadStats(), loadLedger()]);
 }
 

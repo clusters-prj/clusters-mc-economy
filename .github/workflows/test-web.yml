@@ -1,0 +1,89 @@
+name: Web Tests
+
+# Web (Web/web) のテスト。
+#  - db-tests : 管理API(政府・一括給付・付与実績)と、実サーバーを起動した Liquid Glass 切り替えのテスト。MariaDB を使う。
+#  - ui-tests : Liquid Glass 版の画面テスト(API は仮データ)と、実サーバー+実DB+実ブラウザの通しテスト。
+# テストは TEST_DB_NAME(既定 mce_test。"_test" で終わる名前だけ可)を毎回作り直す。本番DBには接続しない。
+on:
+  push:
+    branches: [ "**" ]
+    paths:
+      - 'Web/web/**'
+      - 'プラグイン/MCEconomy/src/main/java/**/database/**'
+      - '.github/workflows/test-web.yml'
+  pull_request:
+    branches: [ "main" ]
+    paths:
+      - 'Web/web/**'
+      - 'プラグイン/MCEconomy/src/main/java/**/database/**'
+
+jobs:
+  db-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mariadb:
+        image: mariadb:10.11   # UUID 型を使うため 10.7 以上
+        env:
+          MARIADB_ROOT_PASSWORD: root
+        ports: [ '3306:3306' ]
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+    env:
+      TEST_DB_PASSWORD: root
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: Web/web/package-lock.json
+      - name: Install
+        working-directory: Web/web
+        run: npm ci
+      - name: Test
+        working-directory: Web/web
+        run: npm test
+
+  ui-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: root
+        ports: [ '3306:3306' ]
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+    env:
+      TEST_DB_PASSWORD: root
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            Web/web/package-lock.json
+            Web/web/frontend/package-lock.json
+      - name: Install (Web)
+        working-directory: Web/web
+        run: npm ci
+      - name: Install (frontend)
+        working-directory: Web/web/frontend
+        run: npm ci
+      - name: Build (frontend)
+        working-directory: Web/web/frontend
+        run: npm run build
+      - name: Install browser
+        working-directory: Web/web/frontend
+        run: npx playwright install --with-deps chromium
+      - name: UI tests (mock API)
+        working-directory: Web/web/frontend
+        run: npm run test:ui
+      - name: E2E (real server, DB, browser)
+        working-directory: Web/web/frontend
+        run: npm run test:e2e

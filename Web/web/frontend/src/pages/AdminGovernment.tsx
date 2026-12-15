@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 
 import { api, fmtDate, yen, type Json } from '@/lib/api'
 import { useSession } from '@/lib/session'
-import { Btn, Card, Empty, Field, Heading, Muted, NativeInput, NativeSelect } from '@/ui/ui'
+import { parseBulkText } from '@/lib/bulk'
+import { Btn, Card, Empty, Field, Heading, Muted, NativeInput, NativeSelect, Textarea } from '@/ui/ui'
 import { AdminShell } from '@/ui/Shell'
 import { useDialogs } from '@/lib/dialogs'
 
@@ -192,6 +193,8 @@ export default function AdminGovernment() {
         </Card>
       </div>
 
+      <BulkGive unit={unit} onDone={async () => { setPage(1); await Promise.all([loadOverview(), loadStats(), loadLedger()]) }} />
+
       <Card>
         <Heading right={<a className="text-xs font-bold text-violet-300 hover:underline" href={`/api/admin/government/ledger/export.csv?${query(applied)}`}>CSVでダウンロード</a>}>政府収支台帳</Heading>
         <form className="grid grid-cols-2 gap-2 text-xs md:grid-cols-5" onSubmit={(e) => { e.preventDefault(); setPage(1); setApplied(f) }}>
@@ -234,5 +237,124 @@ export default function AdminGovernment() {
         </div>
       </Card>
     </AdminShell>
+  )
+}
+
+type BulkMode = 'list' | 'all'
+
+/** 一括給付: 貼り付け/CSV のリスト、または「全員に同額」。下見で全行を検証してから、全部成功するか何もしないかで実行する */
+function BulkGive({ unit, onDone }: { unit: string; onDone: () => Promise<void> }) {
+  const dialogs = useDialogs()
+  const [mode, setMode] = useState<BulkMode>('list')
+  const [text, setText] = useState('')
+  const [amount, setAmount] = useState('')
+  const [reason, setReason] = useState('')
+  const [preview, setPreview] = useState<Json | null>(null)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  // 入力を変えたら、前の下見は無効にする(下見と実行の内容がずれないように)
+  const edit = <T,>(set: (v: T) => void) => (v: T) => { set(v); setPreview(null); setMsg(null) }
+
+  const body = () => ({
+    mode,
+    reason: reason.trim(),
+    amount: amount.replace(/[,\s]/g, ''),
+    ...(mode === 'list' ? { rows: parseBulkText(text) } : {}),
+  })
+
+  async function readFile(file: File | undefined) {
+    if (!file) return
+    edit(setText)(await file.text())
+  }
+
+  async function runPreview() {
+    setBusy(true)
+    try {
+      const { res, data } = await api('/api/admin/government/bulk/preview', { json: body() })
+      if (!res.ok) return setMsg({ ok: false, text: data.error || '下見に失敗しました' })
+      setPreview(data)
+      setMsg(null)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function execute() {
+    if (!preview?.ok) return
+    const total = `${yen(preview.total)} ${unit}`
+    const line =
+      mode === 'all'
+        ? `プレイヤー全員（${preview.count}人）に、1人あたり ${yen(amount.replace(/[,\s]/g, ''))} ${unit}（合計 ${total}）を給付します。`
+        : `${preview.count}人に、合計 ${total} を給付します。`
+    if (!(await dialogs.confirm(`${line}\n理由: ${reason.trim()}\n実行後の政府の残高: ${yen(preview.after)} ${unit}\n\n全員分が一度に反映され、取り消せません。1人でも問題があれば、何も実行されません。`, { okLabel: '実行する', danger: mode === 'all' }))) return
+    setBusy(true)
+    try {
+      const { res, data } = await api('/api/admin/government/bulk/execute', { json: { ...body(), expected_total: preview.total, expected_count: preview.count } })
+      if (!res.ok) {
+        setPreview(null)
+        return setMsg({ ok: false, text: data.error || '実行に失敗しました' })
+      }
+      setMsg({ ok: true, text: `${data.message}（一括ID #${data.batch_id}）` })
+      setPreview(null)
+      setText(''); setAmount(''); setReason('')
+      await onDone()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Card>
+      <Heading>一括給付</Heading>
+      <div className="mb-3 flex gap-1 rounded-xl bg-black/25 p-1 text-xs font-bold">
+        {([['list', 'リストで指定'], ['all', '全員に同額']] as const).map(([k, l]) => (
+          <button key={k} onClick={() => { setMode(k); setPreview(null); setMsg(null) }} className={`flex-1 rounded-lg py-2 ${mode === k ? 'bg-white/90 text-violet-800' : 'text-white/60'}`}>{l}</button>
+        ))}
+      </div>
+      <form className="flex flex-col gap-3" onSubmit={(e: FormEvent) => { e.preventDefault(); void runPreview() }}>
+        {mode === 'list' ? (
+          <>
+            <Field label="給付先のリスト" hint="1行1人。「名前またはUUID,金額,理由（省略可）」。カンマかタブ区切り。理由を省くと下の共通の理由を使い、金額を省くと下の共通の金額を使います。">
+              <Textarea rows={6} className="font-mono" placeholder={'Taro,1000,イベント賞金\nHanako,500\n11111111-1111-1111-1111-111111111111,300'} value={text} onChange={(e) => edit(setText)(e.target.value)} />
+            </Field>
+            <Field label="CSV ファイルを読み込む（上のリストに入ります）"><input type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" onChange={(e) => void readFile(e.target.files?.[0])} /></Field>
+            <Field label={`共通の金額（${unit}・任意）`}><NativeInput inputMode="numeric" value={amount} onChange={(e) => edit(setAmount)(e.target.value)} /></Field>
+          </>
+        ) : (
+          <>
+            <Muted className="leading-relaxed">登録されている全プレイヤー（政府口座と法人口座を除く、Java版・統合版それぞれのアカウント）に、同じ金額を給付します。</Muted>
+            <Field label={`1人あたりの金額（${unit}）`}><NativeInput inputMode="numeric" placeholder="0" value={amount} onChange={(e) => edit(setAmount)(e.target.value)} /></Field>
+          </>
+        )}
+        <Field label="共通の理由（台帳に記録されます・100文字まで）"><NativeInput maxLength={100} value={reason} onChange={(e) => edit(setReason)(e.target.value)} /></Field>
+        <Btn type="submit" size="lg" disabled={busy}>下見する</Btn>
+      </form>
+
+      {msg && <p className={`mt-3 text-xs ${msg.ok ? 'text-emerald-300' : 'text-rose-300'}`} role="status">{msg.text}</p>}
+
+      {preview && (
+        <div className="mt-4 flex flex-col gap-3" data-testid="bulk-preview">
+          <dl className="grid grid-cols-2 gap-2 text-xs md:grid-cols-4">
+            {[['対象', `${preview.count} 人`], ['合計', `${yen(preview.total)} ${unit}`], ['政府の残高', `${yen(preview.balance)} ${unit}`], ['実行後の残高', `${yen(preview.after)} ${unit}`]].map(([k, v]) => (
+              <div key={k} className="rounded-xl bg-black/20 px-3 py-2"><dt className="text-white/50">{k}</dt><dd className="font-black">{v}</dd></div>
+            ))}
+          </dl>
+          {preview.shortfall && <p className="rounded-xl bg-rose-500/25 px-3 py-2 text-xs text-rose-100">合計が政府の残高を超えているので、実行できません。</p>}
+          {preview.error_count > 0 && <p className="rounded-xl bg-rose-500/25 px-3 py-2 text-xs text-rose-100">問題のある行が {preview.error_count} 件あります。直してからもう一度下見してください（1行でも問題があると、実行されません）。</p>}
+          <ul className="max-h-72 divide-y divide-white/10 overflow-y-auto text-xs">
+            {preview.items.map((i: Json) => (
+              <li key={i.index} className="flex items-start justify-between gap-3 py-1.5">
+                <span className="min-w-0"><span className="mr-2 text-white/40">{i.index}</span><b className="break-all">{i.name || i.input || '(空)'}</b>
+                  {i.error ? <span className="block text-rose-300">{i.error}</span> : <span className="block break-words text-white/40">{i.reason}</span>}</span>
+                <b className={`whitespace-nowrap ${i.error ? 'text-rose-300' : ''}`}>{i.amount ? `${yen(i.amount)} ${unit}` : '-'}</b>
+              </li>
+            ))}
+          </ul>
+          {preview.truncated && <Muted>先頭の20人だけ表示しています（件数と合計は全員分です）。</Muted>}
+          <Btn variant="primary" size="lg" disabled={busy || !preview.ok} onClick={() => void execute()}>この内容で実行する</Btn>
+        </div>
+      )}
+    </Card>
   )
 }

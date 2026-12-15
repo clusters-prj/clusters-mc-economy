@@ -25,3 +25,6 @@ Thumbs.db
 # フロント試作(Vite)のビルド成果物・依存
 Web/web/frontend/node_modules/
 Web/web/glass-dist/
+
+# サーバーが作るセッションファイル
+Web/web/sessions/

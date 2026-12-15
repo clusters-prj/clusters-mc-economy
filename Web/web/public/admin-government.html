@@ -91,6 +91,39 @@
                 </section>
             </div>
 
+            <!-- 一括給付 -->
+            <section class="bg-white rounded-2xl shadow-sm p-4 space-y-3">
+                <h2 class="text-sm font-bold text-gray-500">一括給付</h2>
+                <div id="bulkTabs" class="bg-gray-100 rounded-xl p-1 flex gap-1 text-xs font-bold">
+                    <button data-mode="list" class="bulkTab flex-1 py-2 rounded-lg bg-white text-brand-700 shadow-sm">リストで指定</button>
+                    <button data-mode="all" class="bulkTab flex-1 py-2 rounded-lg text-gray-500">全員に同額</button>
+                </div>
+                <div id="bulkListRow">
+                    <label for="bulkText" class="block text-xs font-bold text-gray-500 mb-1">給付先のリスト（1行1人。「名前またはUUID,金額,理由（省略可）」。カンマかタブ区切り）</label>
+                    <textarea id="bulkText" rows="6" class="w-full border rounded-xl px-3 py-2 text-sm font-mono" placeholder="Taro,1000,イベント賞金&#10;Hanako,500&#10;11111111-1111-1111-1111-111111111111,300"></textarea>
+                    <label class="block text-xs font-bold text-gray-500 mt-2 mb-1">CSV ファイルを読み込む（上のリストに入ります）</label>
+                    <input id="bulkFile" type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" class="text-xs">
+                </div>
+                <p id="bulkAllHelp" class="hidden text-xs text-gray-500">登録されている全プレイヤー（政府口座と法人口座を除く、Java版・統合版それぞれのアカウント）に、同じ金額を給付します。</p>
+                <div>
+                    <label for="bulkAmount" id="bulkAmountLabel" class="block text-xs font-bold text-gray-500 mb-1">共通の金額（<span class="unit"></span>・任意）</label>
+                    <input id="bulkAmount" type="text" inputmode="numeric" class="w-full border rounded-xl px-3 py-2 text-sm">
+                </div>
+                <div>
+                    <label for="bulkReason" class="block text-xs font-bold text-gray-500 mb-1">共通の理由（台帳に記録されます・100文字まで）</label>
+                    <input id="bulkReason" type="text" maxlength="100" class="w-full border rounded-xl px-3 py-2 text-sm">
+                </div>
+                <button id="bulkPreviewBtn" class="w-full border border-gray-300 rounded-xl py-3 text-sm font-bold text-gray-700 hover:bg-gray-50">下見する</button>
+                <p id="bulkMsg" class="text-xs min-h-[1rem]" role="status"></p>
+                <div id="bulkPreview" class="hidden space-y-3">
+                    <dl id="bulkSummary" class="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs"></dl>
+                    <p id="bulkWarn" class="hidden bg-red-50 text-red-700 rounded-xl px-3 py-2 text-xs"></p>
+                    <ul id="bulkItems" class="divide-y text-xs max-h-72 overflow-y-auto"></ul>
+                    <p id="bulkTrunc" class="hidden text-[11px] text-gray-400">先頭の20人だけ表示しています（件数と合計は全員分です）。</p>
+                    <button id="bulkExecBtn" class="w-full mce-btn-primary py-3">この内容で実行する</button>
+                </div>
+            </section>
+
             <!-- 台帳 -->
             <section class="bg-white rounded-2xl shadow-sm p-4 space-y-3">
                 <div class="flex justify-between items-center">
