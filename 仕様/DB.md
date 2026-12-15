@@ -34,6 +34,7 @@
 | `mce_active_skins` | 共有 | 使用中スキン |
 | `mce_tool_catalog` | 共有（Web は SELECT のみ） | ツールアイテムのカタログ |
 | `mce_api_keys` | mce-web | 外部 API キー（SHA-256 ハッシュ） |
+| `mce_settings` | MCEconomy / mce-web | 全サーバー・Web 共通の設定（管理画面 `/admin/settings` で編集） |
 | `web_users` | Web | Web アカウント |
 | `account_links` | Web | Web アカウントと Minecraft UUID の紐付け |
 | `email_verifications` | Web | メール認証待ち登録 |
@@ -204,6 +205,7 @@
 | `password_resets` | `email` PK / `token` / `expires_at` |
 | `corporate_accounts` | `minecraft_uuid` PK / `owner_web_user_id` FK→web_users / `name` VARCHAR(100) / `created_at` / `deleted_at`（論理削除） |
 | `mce_api_keys` | `id` / `minecraft_uuid` / `key_name` VARCHAR(100) / `key_hash` VARCHAR(64) UNIQUE（SHA-256）/ `key_hint` VARCHAR(8)（キー末尾 4 文字）/ `created_at` / `last_used_at`。mce-web と mce-api の双方が作成する |
+| `mce_settings` | `setting_key` VARCHAR(100) PK / `setting_value` TEXT / `updated_at` / `updated_by`。キーは MCEconomy の config.yml と同じドット記法。Java と Web の双方が同一定義で作成する共有テーブル |
 
 法人口座は `mce_balances` に実体の行を持つ。`mce_transactions` 等から参照されるため物理削除せず、`corporate_accounts.deleted_at` を立てる論理削除にする。
 

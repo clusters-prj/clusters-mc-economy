@@ -122,7 +122,7 @@ server:
 ```yaml
 currency:
   symbol: "¥"              # 通貨記号
-  name: "MC Credits"       # 通貨名
+  name: "円"                 # 通貨名
   decimal_places: 0        # 小数点桁数（推奨: 0）
 ```
 

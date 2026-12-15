@@ -8,6 +8,7 @@ import com.clustersprj.mceconomy.command.ShopCommand;
 import com.clustersprj.mceconomy.command.SkinCommand;
 import com.clustersprj.mceconomy.command.ToolsCommand;
 import com.clustersprj.mceconomy.config.ConfigManager;
+import com.clustersprj.mceconomy.config.SettingsSync;
 import com.clustersprj.mceconomy.economy.EconomyManager;
 import com.clustersprj.mceconomy.database.DatabaseManager;
 import com.clustersprj.mceconomy.government.GovernmentManager;
@@ -37,6 +38,7 @@ public class MCEconomy extends JavaPlugin {
     private LinkManager linkManager; // 追加
     private SkinManager skinManager; // 追加
     private ToolManager toolManager;
+    private SettingsSync settingsSync;
     private ToolGUI toolGui;
     private LoginBonusManager loginBonusManager; // 追加
     private ArenaManager arenaManager; // 追加
@@ -64,6 +66,11 @@ public class MCEconomy extends JavaPlugin {
             // Create tables
             databaseManager.createTables();
             getLogger().info("✓ テーブルを作成/確認しました");
+
+            // 共有設定(mce_settings)を読み込み、config.yml の値を上書きする（以降30秒ごとに再読み込み）
+            this.settingsSync = new SettingsSync(this);
+            settingsSync.start();
+            getLogger().info("✓ 共有設定を読み込みました");
 
             // EconomyManager initialization
             this.economyManager = new EconomyManager(this); // 追加
@@ -236,6 +243,11 @@ public class MCEconomy extends JavaPlugin {
             // Reload config
             configManager.loadConfig();
             getLogger().info("✓ 設定ファイルを再読み込みしました");
+
+            if (settingsSync != null) {
+                settingsSync.refresh();
+                getLogger().info("✓ 共有設定を再読み込みしました");
+            }
 
             // Reconnect database if needed
             // 各マネージャーはコンストラクタで databaseManager の参照を保持しているため、

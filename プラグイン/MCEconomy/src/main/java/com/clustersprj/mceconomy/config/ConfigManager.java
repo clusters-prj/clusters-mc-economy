@@ -27,6 +27,12 @@ public class ConfigManager {
     /** 現在読み込まれている設定データのマップ */
     private Map<String, Object> config = new HashMap<>();
     
+    /**
+     * DB(mce_settings)から取得した上書き値。config.yml より優先される。
+     * 値は config.yml 側の型(数値・真偽値・文字列)に合わせて変換済み。
+     */
+    private volatile Map<String, Object> overrides = new HashMap<>();
+
     /** 前回読み込まれた設定データのマップ（変更検知に使用） */
     private Map<String, Object> previousConfig = new HashMap<>();
 
@@ -177,8 +183,19 @@ public class ConfigManager {
      * @param path 探索するキーのパス
      * @return 見つかったオブジェクト。存在しない場合は null
      */
-    @SuppressWarnings("unchecked")
     private Object getByPath(String path) {
+        Object overridden = overrides.get(path);
+        if (overridden != null) {
+            return overridden;
+        }
+        return traverse(path);
+    }
+
+    /**
+     * config.yml の内容だけを対象に、ドット記法でオブジェクトを探索します（DB上書きは見ません）。
+     */
+    @SuppressWarnings("unchecked")
+    private Object traverse(String path) {
         if (config == null) {
             return null;
         }
@@ -198,6 +215,43 @@ public class ConfigManager {
         }
 
         return current;
+    }
+
+    /**
+     * DB(mce_settings)の値で設定を上書きします。
+     * 型は config.yml 側の同じキーの値に合わせます（数値・真偽値・文字列）。
+     * 変換できない値は無視し、config.yml の値のままにします。
+     *
+     * @param raw キー(ドット区切り) → 文字列値
+     * @return 上書きが有効になった件数
+     */
+    public int setOverrides(Map<String, String> raw) {
+        Map<String, Object> next = new HashMap<>();
+        for (Map.Entry<String, String> e : raw.entrySet()) {
+            String key = e.getKey();
+            String text = e.getValue();
+            if (text == null) {
+                continue;
+            }
+            Object base = traverse(key);
+            try {
+                if (base instanceof Boolean) {
+                    next.put(key, Boolean.parseBoolean(text.trim()));
+                } else if (base instanceof Double || base instanceof Float) {
+                    next.put(key, Double.parseDouble(text.trim()));
+                } else if (base instanceof Number) {
+                    String t = text.trim();
+                    next.put(key, t.contains(".") ? (Object) Double.parseDouble(t) : (Object) Long.parseLong(t));
+                } else if (base == null || base instanceof String) {
+                    next.put(key, text);
+                }
+                // List / Map など、DB上書きの対象外の型は無視する
+            } catch (NumberFormatException ex) {
+                plugin.getLogger().warning("設定 " + key + " のDB値を解釈できないため、config.yml の値を使います: " + text);
+            }
+        }
+        this.overrides = next;
+        return next.size();
     }
 
     /**
@@ -335,12 +389,12 @@ public class ConfigManager {
     }
 
     /**
-     * 通貨の名称（例: "MC Credits", "円"）を取得します。
+     * 通貨の名称（例: "円", "MC Credits"）を取得します。
      *
-     * @return 通貨名（デフォルト: MC Credits）
+     * @return 通貨名（デフォルト: 円）
      */
     public String getCurrencyName() {
-        return getString("currency.name", "MC Credits");
+        return getString("currency.name", "円");
     }
 
     /**

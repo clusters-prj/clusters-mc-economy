@@ -162,6 +162,16 @@ public class DatabaseManager {
                     "  INDEX idx_uuid (minecraft_uuid)" +
                     ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
+            // mce_settings（全サーバー・Web共通の設定。Web管理画面(/admin/settings)で編集し、
+            // Web側(server.js)でも同一定義で CREATE TABLE IF NOT EXISTS する共有テーブル）
+            executeUpdate(conn,
+                    "CREATE TABLE IF NOT EXISTS mce_settings (" +
+                    "  setting_key VARCHAR(100) PRIMARY KEY," +
+                    "  setting_value TEXT NOT NULL," +
+                    "  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP," +
+                    "  updated_by VARCHAR(255) NULL" +
+                    ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
             // mce_arena_events（アリーナ監視イベント。Web管理画面から作成される）
             executeUpdate(conn,
                     "CREATE TABLE IF NOT EXISTS mce_arena_events (" +

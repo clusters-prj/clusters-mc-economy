@@ -112,7 +112,7 @@ async function loadCatalog() {
     }
 }
 
-document.getElementById('backBtn').addEventListener('click', () => { window.location.href = '/main'; });
+document.getElementById('backBtn').addEventListener('click', () => { window.location.href = '/admin'; });
 
 document.getElementById('logoutBtn').addEventListener('click', async () => {
     const { data } = await window.mce.fetchJson('/api/auth/logout', { method: 'POST' });

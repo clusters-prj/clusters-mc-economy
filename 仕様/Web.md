@@ -18,12 +18,11 @@
 | `APP_BASE_URL` | 必須 | 公開 URL（CORS の許可 Origin もここから決まる） |
 | `SMTP_HOST` ほか `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `FROM_EMAIL` | `SMTP_HOST` が必須 | 認証・再設定メール |
 | `ADMIN_EMAILS` | - | 管理者のメールアドレス（カンマ区切り）。管理系 API の `requireAdmin` はこれで判定 |
-| `MARKETPLACE_TAX_RATE` / `MARKETPLACE_TAX_ROUNDING` | - | マーケットプレイス税率（%）と丸め（`HALF_UP` / `DOWN`）。**ゲーム内 config.yml の `economy.*` と必ず合わせる** |
-| `CURRENCY_NAME` | - | 画面に表示する通貨単位（既定は「円」） |
-| `COMMUNITY_SITE_URL` / `COMMUNITY_SITE_NAME` | - | フッターに出すコミュニティサイトのリンク。URL未設定なら非表示（名称の既定は「コミュニティサイト」） |
 | `MINESKIN_API_KEY` | - | スキン署名（mineskin.org）。無くても動くがレート制限が厳しい |
 | `GTM_ID` | - | Google Tag Manager |
 | DB 接続情報 | 必須 | `dotenv` で読む |
+
+税率・通貨単位・コミュニティリンク等の運用設定は環境変数ではなく共有DBの `mce_settings`（[§1.4](#14-設定管理画面と共有設定)）。
 
 未設定だと起動時に落ちるのは `SESSION_SECRET` / `APP_BASE_URL` / `SMTP_HOST`。
 
@@ -37,7 +36,7 @@
 
 ### 1.3 画面
 
-`/`（トップ）、ログイン、パスワード再設定、メイン（残高・送金・法人口座）、履歴、設定、`arena`、`arena-admin`、`build-admin`、`tool-admin`、`pet-shop`、`marketplace`、`marketplace-item`、`marketplace-sell`、`my-collection`、`marketplace-certificate`、`marketplace-preview`、`marketplace-verify`。
+`/`（トップ）、ログイン、パスワード再設定、メイン（残高・送金・法人口座）、履歴、設定、`arena`、`admin`（管理トップ）、`admin/settings`（設定）、`arena-admin`、`build-admin`、`tool-admin`、`pet-shop`、`marketplace`、`marketplace-item`、`marketplace-sell`、`my-collection`、`marketplace-certificate`、`marketplace-preview`、`marketplace-verify`。
 
 ### 1.4 認証・アカウント連携
 
@@ -101,7 +100,7 @@ Web 上でデジタルデータ・ツールを売買する擬似 NFT 市場。�
 購入処理（1 トランザクション）:
 1. 購入元は自分の口座（未指定なら最初に連携した口座）。出品行を `FOR UPDATE` でロック。
 2. 自分自身の出品は不可。署名の無いスキン、`tool_code` の無いツールは不可。`unique` は 1 回、`limited` は `max_editions` まで。
-3. 税額を計算（`MARKETPLACE_TAX_RATE` / `MARKETPLACE_TAX_ROUNDING`）。出品者には `価格 − 税額`、政府口座に税額を加算し、台帳 `TAX_IN`（説明 `<タイトル> (MKT_<id>) from <購入者名>`）を記録。
+3. 税額を計算（設定 `economy.tax_rate` / `economy.rounding_method`）。出品者には `価格 − 税額`、政府口座に税額を加算し、台帳 `TAX_IN`（説明 `<タイトル> (MKT_<id>) from <購入者名>`）を記録。
 4. `minted_count` を compare-and-set で +1（行ロックとの二重ガード）、NFT を発行（`serial_number = minted_count + 1`）、`marketplace_transfers` に `from_uuid = NULL` で記録、`mce_transactions` に `server_id = WEB`、`item_id = MKT_<listing_id>` で記録。
 
 購入証明書: NFT ID と日付（JST）から `SESSION_SECRET` を鍵とした HMAC で 6 桁コードを毎回計算する。DB には保存せず、日付が変わるとコードが失効する（スクリーンショットの使い回し防止）。
@@ -109,6 +108,19 @@ Web 上でデジタルデータ・ツールを売買する擬似 NFT 市場。�
 ### 1.8 ペットショップ
 
 CustomMobs プラグイン（別リポジトリ）が所有する `cm_pet_catalog` / `cm_pet_claims` を使う。カタログは `GET /api/pets/catalog`（公開）、購入は `POST /api/pets/purchase`。購入額は**全額を国庫の収入**にして台帳 `PET_SHOP_IN` を記録し、`mce_transactions` は `item_id = PET_<mob_type>`（owner = 政府）。受け取りはゲーム内の `/cmob claim`。これらのテーブルは Java 側が作るので、Paper サーバーが一度も起動していない環境ではエラーになる。
+
+### 1.4 設定管理画面と共有設定
+
+管理者向けの入口は `/admin`（管理トップ）。アリーナ・建築量集計・ツールカタログ・設定へのリンクと、経済サマリー・政府台帳を表示する。各管理ページには共通ナビ（`js/admin-nav.js`）が付く。権限は従来どおり `ADMIN_EMAILS`。
+
+`/admin/settings` は、**全サーバー・Web 共通の設定**を共有 DB の `mce_settings` に保存して編集する画面。
+
+- 設定の定義（キー・型・既定値・説明）は `Web/web/settings.js` の `SCHEMA` が唯一の一覧。起動時に未登録のキーだけ既定値を投入する。
+- キーは MCEconomy の `config.yml` と同じドット記法（例: `economy.tax_rate`）。MCEconomy は `SettingsSync` が 30 秒ごと（`/mce reload` 時も）に `mce_settings` を読み、**`config.yml` の同名の値を上書き**する。型は `config.yml` 側の値に合わせる。
+- Web 専用のキーは `web.*`（コミュニティサイトの名前・URL）。Java は無視する。
+- 対象外（各自の `.env` / `config.yml` のまま）: DB 接続情報、SMTP、`SESSION_SECRET`、`ADMIN_EMAILS`、`API_MANAGEMENT_SECRET`、`server.id`、ログ設定など、秘密またはサーバーごとに異なるもの。
+- API: `GET /api/admin/settings`（定義＋現在値）、`PUT /api/admin/settings`（`{values: {key: value}}`。1 件でも不正なら全体を保存しない）。値は型・範囲を検証する。
+- `apply: 'restart'` の設定（`build_reward.query_poll_seconds`）は Minecraft サーバーの再起動で反映される。
 
 ## 2. 外部 API（`/api/v1/*`、`ext-api.js`）
 
@@ -143,4 +155,3 @@ CustomMobs プラグイン（別リポジトリ）が所有する `cm_pet_catalo
 - `/api/v1/wallet/send` は、mce-web の `/api/wallet/send` と違って**削除済み法人口座を送金先から除外しない**。
 - API キーの送金先は名前・UUID 指定のみで、自分宛て以外の制限は無い。
 - アリーナのベットは「最初に連携した UUID」固定の口座から引き落とされる（[アリーナ.md](アリーナ.md)）。
-- 税率の二重管理（mce-web `.env` と Paper `config.yml`）。

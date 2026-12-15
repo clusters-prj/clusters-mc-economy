@@ -17,6 +17,7 @@ const helmet = require("helmet");
 const multer = require('multer');
 const imageSize = require('image-size');
 const pool = require('./db'); // この中で process.env が正常に使える
+const settings = require('./settings'); // 共有DBの設定(mce_settings)
 
 // BigIntをJSONで出力できるようにシリアライズ方法を定義
 BigInt.prototype.toJSON = function() {
@@ -33,35 +34,28 @@ const PORT = 3200;
 const GOV_UUID = '00000000-0000-0000-0000-000000000001';
 
 // マーケットプレイスの税率設定。
-// MCEconomy(Java側)の economy.tax_rate / economy.rounding_method (config.yml) と同じ計算式を
-// Web側でも再現するためのもの。Web側はJava側のconfig.ymlを読めないので、
-// 管理者がゲーム内の税率を変更した場合は .env の MARKETPLACE_TAX_RATE / MARKETPLACE_TAX_ROUNDING も
-// 手動で合わせる必要がある（自動同期はしていない）。
+// MCEconomy(Java側)の economy.tax_rate / economy.rounding_method と同じ値を、共有DBの設定(mce_settings、
+// 管理画面 /admin/settings で編集)から読む。Java側も同じテーブルを読むので、二重管理にならない。
 // 税率は「基準点(1 = 0.01%)」の整数(BigInt)で保持し、浮動小数点誤差を避ける。
 const parseTaxRateBasisPoints = (value) => {
     const text = String(value ?? '10.0').trim();
     const matched = text.match(/^(\d+)(?:\.(\d{1,2}))?$/);
     if (!matched) {
-        throw new Error(`MARKETPLACE_TAX_RATE の形式が不正です: "${text}"（例: "10" や "10.0"）`);
+        throw new Error(`economy.tax_rate の形式が不正です: "${text}"（例: "10" や "10.0"）`);
     }
     const fracPart = (matched[2] || '').padEnd(2, '0');
     return BigInt(matched[1]) * 100n + BigInt(fracPart);
 };
-const MARKETPLACE_TAX_RATE_BP = parseTaxRateBasisPoints(process.env.MARKETPLACE_TAX_RATE);
 
-const MARKETPLACE_TAX_ROUNDING = (process.env.MARKETPLACE_TAX_ROUNDING || 'HALF_UP').trim().toUpperCase();
-if (!['HALF_UP', 'DOWN'].includes(MARKETPLACE_TAX_ROUNDING)) {
-    throw new Error(`MARKETPLACE_TAX_ROUNDING は HALF_UP か DOWN のみ対応しています（指定値: "${MARKETPLACE_TAX_ROUNDING}"）`);
-}
-
-// price * MARKETPLACE_TAX_RATE_BP / 10000 を丸めて税額(BigInt)を返す。
+// price * 税率(基準点) / 10000 を丸めて税額(BigInt)を返す。
 // HALF_UP: JavaのRoundingMode.HALF_UPと同じ「0.5以上切り上げ」。DOWN: 切り捨て。
 const calculateMarketplaceTax = (price) => {
-    if (MARKETPLACE_TAX_RATE_BP === 0n) return 0n;
-    const numerator = price * MARKETPLACE_TAX_RATE_BP;
+    const rateBp = parseTaxRateBasisPoints(settings.get('economy.tax_rate'));
+    if (rateBp === 0n) return 0n;
+    const numerator = price * rateBp;
     const denominator = 10000n;
     const quotient = numerator / denominator;
-    if (MARKETPLACE_TAX_ROUNDING === 'DOWN') return quotient;
+    if (settings.get('economy.rounding_method') === 'DOWN') return quotient;
     const remainder = numerator % denominator;
     return (remainder * 2n >= denominator) ? quotient + 1n : quotient;
 };
@@ -117,12 +111,14 @@ app.use(express.json());
 app.use('/api/v1', require('./ext-api'));
 app.use(express.static(path.join(__dirname, 'public')));
 
-// フッター等に出す公開サイト設定 (未設定ならリンクは表示されない)
-const COMMUNITY_SITE_URL = /^https?:\/\//i.test(process.env.COMMUNITY_SITE_URL || '') ? process.env.COMMUNITY_SITE_URL : '';
-const CURRENCY_NAME = process.env.CURRENCY_NAME || '円';
-const COMMUNITY_SITE_NAME = process.env.COMMUNITY_SITE_NAME || 'コミュニティサイト';
+// フッター等に出す公開サイト設定 (共有DBの設定。未設定ならリンクは表示されない)
 app.get('/api/site-config', (req, res) => {
-    res.json({ communityUrl: COMMUNITY_SITE_URL, communityName: COMMUNITY_SITE_NAME, currencyName: CURRENCY_NAME });
+    const url = settings.get('web.community_url');
+    res.json({
+        communityUrl: /^https?:\/\//i.test(url) ? url : '',
+        communityName: settings.get('web.community_name'),
+        currencyName: settings.get('currency.name')
+    });
 });
 
 // Rate Limitの設定
@@ -253,6 +249,7 @@ const requireAdmin = async (req, res, next) => {
         if (rows.length === 0 || !ADMIN_EMAILS.includes(rows[0].email.toLowerCase())) {
             return res.status(403).json({ error: "管理者権限が必要です" });
         }
+        res.locals.adminEmail = rows[0].email;
         next();
     } catch (err) {
         sendServerError(res, err);
@@ -787,6 +784,12 @@ app.get('/arena', (req, res) => {
 });
 app.get('/api-docs', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'api-docs.html'));
+});
+app.get('/admin', (req, res) => {
+    sendHtmlWithGTM(path.join(__dirname, 'public', 'admin.html'), res);
+});
+app.get('/admin/settings', (req, res) => {
+    sendHtmlWithGTM(path.join(__dirname, 'public', 'admin-settings.html'), res);
 });
 app.get('/arena-admin', (req, res) => {
     sendHtmlWithGTM(path.join(__dirname, 'public', 'arena-admin.html'), res);
@@ -1609,6 +1612,23 @@ app.get('/api/analytics/shop/:uuid', async (req, res) => {
 // ==========================================
 // 9. APIルート: 管理者用データ取得
 // ==========================================
+// 設定の一覧(定義＋現在値)と保存。保存した値は Minecraft 側の MCEconomy にも最大30秒で反映される。
+app.get('/api/admin/settings', requireAuth, requireAdmin, (req, res) => {
+    res.json({ groups: settings.describeAll() });
+});
+app.put('/api/admin/settings', requireAuth, requireAdmin, async (req, res) => {
+    try {
+        const changed = await settings.setMany(req.body && req.body.values, res.locals.adminEmail);
+        res.json({ success: true, changed });
+    } catch (err) {
+        // 検証エラー(画面に見せてよい日本語メッセージ)と、DBエラー等を区別する
+        if (err && /^(.+: |未定義の設定キーです)/.test(err.message) && !err.code) {
+            return res.status(400).json({ error: err.message });
+        }
+        sendServerError(res, err);
+    }
+});
+
 app.get('/api/admin/economy/summary', requireAuth, requireAdmin, async (req, res) => {
     let conn;
     try {
@@ -2792,6 +2812,7 @@ app.get('/api/marketplace/certificate/verify', certVerifyLimiter, async (req, re
 // ==========================================
 app.listen(PORT, async () => {
     await initDatabase();
+    await settings.init();
     await backfillLegacySkinListings();
     console.log(`Clusters MC Economy Full-Featured API Server running on port ${PORT}`);
 });

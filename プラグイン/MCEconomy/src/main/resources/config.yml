@@ -1,3 +1,11 @@
+# ---------------------------------------------------------------
+# 共有設定について
+#   currency / economy / shop / login_bonus / build_reward / account_link / messages の値は、
+#   共有DBの mce_settings に同じキーがあればそちらが優先されます
+#   (Web管理画面 /admin/settings で編集。30秒ごと・/mce reload 時に反映)。
+#   ここに書かれた値は、DBに無いときの初期値です。
+#   database / server / logging など、サーバーごとの設定はこのファイルが唯一の設定元です。
+# ---------------------------------------------------------------
 # Clusters MC Economy Plugin Configuration
 
 # 設定ファイルのスキーマバージョン（プラグインが自動で更新します。手動で変更しないでください）
@@ -26,7 +34,7 @@ currency:
   # Currency symbol
   symbol: "¥"
   # Currency name
-  name: "MC Credits"
+  name: "円"
   # Decimal places (0 = integer only)
   decimal_places: 0
 

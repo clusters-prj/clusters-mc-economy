@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MCペイ | 管理トップ</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="/js/theme.js"></script>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body class="bg-gray-100 min-h-screen flex flex-col justify-between font-sans">
+    <header class="mce-header">
+        <div class="mce-header__inner">
+            <div class="flex items-center gap-2">
+                <button id="backBtn" class="mce-back" aria-label="戻る">←</button>
+                <h1 class="mce-logo">管理トップ</h1>
+            </div>
+            <button id="logoutBtn" class="mce-navbtn">ログアウト</button>
+        </div>
+    </header>
+
+    <main class="max-w-md w-full mx-auto px-4 py-6 flex-grow space-y-6">
+        <div id="forbidden" class="hidden bg-white rounded-2xl shadow-sm p-8 text-center text-gray-400 text-sm">
+            管理者権限がありません
+        </div>
+
+        <div id="adminContent" class="hidden space-y-6">
+            <section>
+                <h2 class="text-sm font-bold text-gray-500 mb-2">管理メニュー</h2>
+                <div class="grid grid-cols-2 gap-3">
+                    <a href="/arena-admin" class="bg-white rounded-2xl shadow-sm p-4 hover:bg-gray-50 transition">
+                        <div class="text-sm font-bold text-gray-800">アリーナ</div>
+                        <div class="text-xs text-gray-400 mt-1">対戦イベントの作成・キャンセル</div>
+                    </a>
+                    <a href="/build-admin" class="bg-white rounded-2xl shadow-sm p-4 hover:bg-gray-50 transition">
+                        <div class="text-sm font-bold text-gray-800">建築量集計</div>
+                        <div class="text-xs text-gray-400 mt-1">CoreProtect の建築量を照会</div>
+                    </a>
+                    <a href="/tool-admin" class="bg-white rounded-2xl shadow-sm p-4 hover:bg-gray-50 transition">
+                        <div class="text-sm font-bold text-gray-800">ツールカタログ</div>
+                        <div class="text-xs text-gray-400 mt-1">便利アイテムの一覧・登録</div>
+                    </a>
+                    <a href="/admin/settings" class="bg-white rounded-2xl shadow-sm p-4 hover:bg-gray-50 transition">
+                        <div class="text-sm font-bold text-gray-800">設定</div>
+                        <div class="text-xs text-gray-400 mt-1">税率・通貨・ボーナス・メッセージなど全設定</div>
+                    </a>
+                    <a href="/api-docs" class="bg-white rounded-2xl shadow-sm p-4 hover:bg-gray-50 transition">
+                        <div class="text-sm font-bold text-gray-800">API仕様書</div>
+                        <div class="text-xs text-gray-400 mt-1">外部連携API (/api/v1)</div>
+                    </a>
+                </div>
+            </section>
+
+            <section class="bg-white rounded-2xl shadow-sm p-4 space-y-2">
+                <h2 class="text-sm font-bold text-gray-500">経済サマリー</h2>
+                <dl class="text-sm space-y-1">
+                    <div class="flex justify-between"><dt class="text-gray-500">市場の通貨総量</dt><dd id="sumSupply" class="font-bold">-</dd></div>
+                    <div class="flex justify-between"><dt class="text-gray-500">政府の準備金</dt><dd id="sumGov" class="font-bold">-</dd></div>
+                    <div class="flex justify-between"><dt class="text-gray-500">累計の徴収税額</dt><dd id="sumTax" class="font-bold">-</dd></div>
+                </dl>
+            </section>
+
+            <section class="bg-white rounded-2xl shadow-sm p-4 space-y-2">
+                <h2 class="text-sm font-bold text-gray-500">政府収支台帳（直近20件）</h2>
+                <div id="ledgerList" class="divide-y text-xs"></div>
+            </section>
+        </div>
+    </main>
+
+    <footer class="mce-footer">
+        <div class="mce-footer__links">
+            <a data-community-link href="#" target="_blank" rel="noopener" hidden></a>
+            <span data-community-sep class="mce-footer__sep" hidden>|</span>
+            <a href="https://discord.gg/UXpPWxyq2" target="_blank" rel="noopener">Discord</a>
+        </div>
+        &copy; 2026 Clusters MC Economy / clusters-prj.com<br>
+        また、表示される通貨は仮想のものであり、現実での取引に使用できるものではありません。
+    </footer>
+
+    <script src="/js/common.js"></script>
+    <script src="/js/admin-nav.js"></script>
+    <script src="/js/admin.js"></script>
+</body>
+</html>
