@@ -114,6 +114,13 @@ app.use(helmet({
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
+// フッター等に出す公開サイト設定 (未設定ならリンクは表示されない)
+const COMMUNITY_SITE_URL = /^https?:\/\//i.test(process.env.COMMUNITY_SITE_URL || '') ? process.env.COMMUNITY_SITE_URL : '';
+const COMMUNITY_SITE_NAME = process.env.COMMUNITY_SITE_NAME || 'コミュニティサイト';
+app.get('/api/site-config', (req, res) => {
+    res.json({ communityUrl: COMMUNITY_SITE_URL, communityName: COMMUNITY_SITE_NAME });
+});
+
 // Rate Limitの設定
 const createLimiter = (windowMs, limit) =>
     rateLimit({

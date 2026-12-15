@@ -113,3 +113,22 @@ window.fjew = {
 };
 
 window.fjew.renderBottomNav();
+
+// フッターのコミュニティサイトリンク: サーバー側の設定(COMMUNITY_SITE_URL / COMMUNITY_SITE_NAME)があるときだけ表示する
+document.addEventListener('DOMContentLoaded', async () => {
+    const link = document.querySelector('[data-community-link]');
+    if (!link) return;
+    try {
+        const res = await fetch('/api/site-config');
+        if (!res.ok) return;
+        const cfg = await res.json();
+        if (!cfg.communityUrl) return;
+        link.href = cfg.communityUrl;
+        link.textContent = cfg.communityName || 'コミュニティサイト';
+        link.hidden = false;
+        const sep = document.querySelector('[data-community-sep]');
+        if (sep) sep.hidden = false;
+    } catch (_) {
+        // 取得できなければリンクは非表示のまま
+    }
+});
