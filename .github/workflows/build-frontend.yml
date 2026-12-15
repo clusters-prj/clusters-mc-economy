@@ -1,7 +1,7 @@
 name: Frontend Build
 
 # Web/web/frontend (Vite + React) の型チェックとビルド。
-# 成果物 web-glass.tar.gz は artifact に保存する(本番では展開して Web/web/public/glass/ に置くだけ)。
+# 成果物 web-glass.tar.gz は artifact に保存する(本番では展開して Web/web/ に glass-dist/ を置くだけ)。
 on:
   push:
     branches: [ "**" ]
@@ -33,8 +33,8 @@ jobs:
       - run: npm run build
 
       - name: Package
-        working-directory: Web/web/public
-        run: tar czf "$GITHUB_WORKSPACE/web-glass.tar.gz" glass
+        working-directory: Web/web
+        run: tar czf "$GITHUB_WORKSPACE/web-glass.tar.gz" glass-dist
 
       - uses: actions/upload-artifact@v4
         with:

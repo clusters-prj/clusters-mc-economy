@@ -102,6 +102,10 @@ export function App() {
         <SendCard accounts={accounts} unit={unit} onSent={reload} />
       </main>
 
+      <p className="relative z-10 pb-28 text-center text-xs text-white/50">
+        <a className="underline" href="/main?classic=1">従来の表示で開く</a>
+      </p>
+
       <nav className="fixed inset-x-0 bottom-0 z-20 flex justify-center px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" aria-label="主要ナビゲーション">
         <GlassTabs<NavValue>
           aria-label="主要ナビゲーション"

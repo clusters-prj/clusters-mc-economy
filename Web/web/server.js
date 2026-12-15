@@ -241,6 +241,22 @@ const ADMIN_EMAILS = (process.env.ADMIN_EMAILS || '')
     .map(e => e.trim().toLowerCase())
     .filter(e => e.length > 0);
 
+// セッションのユーザーが管理者か(ページの出し分け用。API側の権限チェックは requireAdmin)
+const isAdminSession = async (req) => {
+    if (!req.session || !req.session.webUserId) return false;
+    let conn;
+    try {
+        conn = await pool.getConnection();
+        const rows = await conn.query("SELECT email FROM web_users WHERE id = ?", [req.session.webUserId]);
+        return rows.length > 0 && ADMIN_EMAILS.includes(String(rows[0].email).toLowerCase());
+    } catch (err) {
+        console.error('[Admin Check] ', err.message);
+        return false;
+    } finally {
+        if (conn) conn.release();
+    }
+};
+
 const requireAdmin = async (req, res, next) => {
     let conn;
     try {
@@ -770,7 +786,19 @@ app.get('/login', (req, res) => {
 app.get('/reset-password', (req, res) => {
     sendHtmlWithGTM(path.join(__dirname, 'public', 'reset-password.html'), res);
 });
+// Liquid Glass 版(frontend/ をビルドした glass-dist/)。管理画面の設定 web.glass_ui で切り替える。
+//  - オン: /main が /glass/ に切り替わる(/main?classic=1 で従来表示。不具合時の逃げ道)
+//  - オフ: /glass/ は管理者だけが開ける(確認用)。一般ユーザーは /main へ戻す
+//  - ビルド結果(glass-dist/index.html)が無いときは、オンでも従来表示のまま(メイン画面を壊さない)
+const GLASS_DIR = path.join(__dirname, 'glass-dist');
+const glassBuilt = () => fs.existsSync(path.join(GLASS_DIR, 'index.html'));
+const glassEnabled = () => settings.get('web.glass_ui') === 'true';
+app.use('/glass', async (req, res, next) => {
+    if (glassEnabled() || await isAdminSession(req)) return next();
+    res.redirect('/main');
+}, express.static(GLASS_DIR));
 app.get('/main', (req, res) => {
+    if (glassEnabled() && glassBuilt() && req.query.classic !== '1') return res.redirect('/glass/');
     sendHtmlWithGTM(path.join(__dirname, 'public', 'main.html'), res);
 });
 app.get('/history', (req, res) => {
