@@ -20,6 +20,7 @@
 | `SMTP_HOST` ほか `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `FROM_EMAIL` | `SMTP_HOST` が必須 | 認証・再設定メール |
 | `ADMIN_EMAILS` | - | 管理者のメールアドレス（カンマ区切り）。管理系 API の `requireAdmin` はこれで判定 |
 | `MARKETPLACE_TAX_RATE` / `MARKETPLACE_TAX_ROUNDING` | - | マーケットプレイス税率（%）と丸め（`HALF_UP` / `DOWN`）。**ゲーム内 config.yml の `economy.*` と必ず合わせる** |
+| `COMMUNITY_SITE_URL` / `COMMUNITY_SITE_NAME` | - | フッターに出すコミュニティサイトのリンク。URL未設定なら非表示（名称の既定は「コミュニティサイト」） |
 | `MINESKIN_API_KEY` | - | スキン署名（mineskin.org）。無くても動くがレート制限が厳しい |
 | `GTM_ID` | - | Google Tag Manager |
 | DB 接続情報 | 必須 | `dotenv` で読む |
