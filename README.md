@@ -1,4 +1,4 @@
-# FJE (Fujimiya? 経済システム)
+# FJE 経済システム
 
 MinecraftKaguya から切り出した経済システム一式。
 
