@@ -28,6 +28,10 @@
             <section>
                 <h2 class="text-sm font-bold text-gray-500 mb-2">管理メニュー</h2>
                 <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
+                    <a href="/admin/government" class="bg-white rounded-2xl shadow-sm p-4 hover:bg-gray-50 transition">
+                        <div class="text-sm font-bold text-gray-800">政府</div>
+                        <div class="text-xs text-gray-400 mt-1">残高・収支グラフ・台帳・入出金と給付</div>
+                    </a>
                     <a href="/arena-admin" class="bg-white rounded-2xl shadow-sm p-4 hover:bg-gray-50 transition">
                         <div class="text-sm font-bold text-gray-800">アリーナ</div>
                         <div class="text-xs text-gray-400 mt-1">対戦イベントの作成・キャンセル</div>
@@ -61,7 +65,7 @@
             </section>
 
             <section class="bg-white rounded-2xl shadow-sm p-4 space-y-2">
-                <h2 class="text-sm font-bold text-gray-500">政府収支台帳（直近20件）</h2>
+                <div class="flex justify-between items-center"><h2 class="text-sm font-bold text-gray-500">政府収支台帳（直近20件）</h2><a href="/admin/government" class="text-xs font-bold text-brand-700 hover:underline">すべて見る →</a></div>
                 <div id="ledgerList" class="divide-y text-xs"></div>
             </section>
         </div>

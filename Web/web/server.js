@@ -788,6 +788,9 @@ app.get('/api-docs', (req, res) => {
 app.get('/admin', (req, res) => {
     sendHtmlWithGTM(path.join(__dirname, 'public', 'admin.html'), res);
 });
+app.get('/admin/government', (req, res) => {
+    sendHtmlWithGTM(path.join(__dirname, 'public', 'admin-government.html'), res);
+});
 app.get('/admin/settings', (req, res) => {
     sendHtmlWithGTM(path.join(__dirname, 'public', 'admin-settings.html'), res);
 });
@@ -1612,6 +1615,9 @@ app.get('/api/analytics/shop/:uuid', async (req, res) => {
 // ==========================================
 // 9. APIルート: 管理者用データ取得
 // ==========================================
+// 政府(台帳・収支・入出金/給付)と建築ポイント付与実績の管理API
+require('./admin-routes').registerAdminRoutes(app, { pool, requireAuth, requireAdmin, sendServerError, parseAmount, createLimiter, GOV_UUID });
+
 // 設定の一覧(定義＋現在値)と保存。保存した値は Minecraft 側の MCEconomy にも最大30秒で反映される。
 app.get('/api/admin/settings', requireAuth, requireAdmin, (req, res) => {
     res.json({ groups: settings.describeAll() });

@@ -1,7 +1,8 @@
 const mariadb = require('mariadb');
 
 const pool = mariadb.createPool({
-     host: process.env.DB_HOST || '10.2.1.27', 
+     host: process.env.DB_HOST || '10.2.1.27',
+     port: parseInt(process.env.DB_PORT || '3306', 10), 
      user: process.env.DB_USER || 'f-apache',
      password: process.env.DB_PASSWORD, 
      database: process.env.DB_DATABASE || 'mceconomy',

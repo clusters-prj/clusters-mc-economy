@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MCペイ | 政府</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="/js/theme.js"></script>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body class="bg-gray-100 min-h-screen flex flex-col justify-between font-sans">
+    <header class="mce-header">
+        <div class="mce-header__inner">
+            <div class="flex items-center gap-2">
+                <button id="backBtn" class="mce-back" data-back="/admin" aria-label="戻る">←</button>
+                <h1 class="mce-logo">政府</h1>
+            </div>
+            <button id="logoutBtn" class="mce-navbtn">ログアウト</button>
+        </div>
+    </header>
+
+    <main class="max-w-md md:max-w-5xl w-full mx-auto px-4 py-6 flex-grow space-y-6">
+        <div id="forbidden" class="hidden bg-white rounded-2xl shadow-sm p-8 text-center text-gray-400 text-sm">
+            管理者権限がありません
+        </div>
+
+        <div id="adminContent" class="hidden space-y-6">
+            <p id="noGov" class="hidden bg-amber-50 border border-amber-200 text-amber-800 text-xs rounded-2xl p-3">
+                政府口座がまだありません。Minecraft サーバーを一度起動すると作成されます。
+            </p>
+
+            <!-- 概要 -->
+            <section class="grid grid-cols-3 gap-3">
+                <div class="col-span-3 md:col-span-1 mce-balance text-white rounded-3xl p-5">
+                    <p class="text-xs opacity-80">政府の残高</p>
+                    <p class="text-3xl font-black tracking-tight mt-1"><span id="govBalance">-</span> <span class="unit text-base font-bold"></span></p>
+                </div>
+                <div class="col-span-3 md:col-span-1 bg-white rounded-2xl shadow-sm p-4">
+                    <p class="text-xs text-gray-400">直近30日の収入</p>
+                    <p class="text-xl font-black text-emerald-600 mt-1">+<span id="govIncome">-</span> <span class="unit text-xs font-bold"></span></p>
+                </div>
+                <div class="col-span-3 md:col-span-1 bg-white rounded-2xl shadow-sm p-4">
+                    <p class="text-xs text-gray-400">直近30日の支出</p>
+                    <p class="text-xl font-black text-rose-600 mt-1">-<span id="govOutflow">-</span> <span class="unit text-xs font-bold"></span></p>
+                </div>
+            </section>
+
+            <div class="md:grid md:grid-cols-2 md:gap-6 md:items-start space-y-6 md:space-y-0">
+                <!-- 収支グラフ・内訳 -->
+                <section class="bg-white rounded-2xl shadow-sm p-4 space-y-3">
+                    <div class="flex justify-between items-center">
+                        <h2 class="text-sm font-bold text-gray-500">収支の推移</h2>
+                        <div id="rangeTabs" class="flex gap-1 text-xs font-bold">
+                            <button data-days="7" class="rangeTab px-3 py-1 rounded-full bg-gray-100 text-gray-500">7日</button>
+                            <button data-days="30" class="rangeTab px-3 py-1 rounded-full bg-gray-800 text-white">30日</button>
+                            <button data-days="90" class="rangeTab px-3 py-1 rounded-full bg-gray-100 text-gray-500">90日</button>
+                        </div>
+                    </div>
+                    <div class="flex gap-3 text-[11px] text-gray-500">
+                        <span><span class="inline-block w-2 h-2 rounded-sm bg-emerald-500 mr-1"></span>収入</span>
+                        <span><span class="inline-block w-2 h-2 rounded-sm bg-rose-500 mr-1"></span>支出</span>
+                    </div>
+                    <div id="chart" class="w-full"></div>
+                    <h3 class="text-xs font-bold text-gray-500 pt-2">種類ごとの内訳</h3>
+                    <div id="breakdown" class="space-y-2"></div>
+                </section>
+
+                <!-- 入金・出金・給付 -->
+                <section class="bg-white rounded-2xl shadow-sm p-4 space-y-3">
+                    <h2 class="text-sm font-bold text-gray-500">入金・出金・給付</h2>
+                    <div id="opTabs" class="bg-gray-100 rounded-xl p-1 flex gap-1 text-xs font-bold">
+                        <button data-op="add" class="opTab flex-1 py-2 rounded-lg bg-white text-brand-700 shadow-sm">入金（資金追加）</button>
+                        <button data-op="withdraw" class="opTab flex-1 py-2 rounded-lg text-gray-500">出金</button>
+                        <button data-op="distribute" class="opTab flex-1 py-2 rounded-lg text-gray-500">給付</button>
+                    </div>
+                    <p id="opHelp" class="text-[11px] text-gray-400"></p>
+                    <div id="toRow" class="hidden">
+                        <label for="opTo" class="block text-xs font-bold text-gray-500 mb-1">給付先（プレイヤー名 または UUID）</label>
+                        <input id="opTo" type="text" autocomplete="off" class="w-full border rounded-xl px-3 py-2 text-sm">
+                    </div>
+                    <div>
+                        <label for="opAmount" class="block text-xs font-bold text-gray-500 mb-1">金額（<span class="unit"></span>）</label>
+                        <input id="opAmount" type="text" inputmode="numeric" placeholder="0" class="w-full border rounded-xl px-3 py-2 text-sm">
+                    </div>
+                    <div>
+                        <label for="opReason" class="block text-xs font-bold text-gray-500 mb-1">理由（台帳に記録されます・100文字まで）</label>
+                        <input id="opReason" type="text" maxlength="100" class="w-full border rounded-xl px-3 py-2 text-sm">
+                    </div>
+                    <button id="opSubmit" class="w-full mce-btn-primary py-3">確認する</button>
+                    <p id="opMsg" class="text-xs min-h-[1rem]" role="status"></p>
+                </section>
+            </div>
+
+            <!-- 台帳 -->
+            <section class="bg-white rounded-2xl shadow-sm p-4 space-y-3">
+                <div class="flex justify-between items-center">
+                    <h2 class="text-sm font-bold text-gray-500">政府収支台帳</h2>
+                    <a id="csvLink" href="#" class="text-xs font-bold text-brand-700 hover:underline">CSVでダウンロード</a>
+                </div>
+                <form id="ledgerFilter" class="grid grid-cols-2 md:grid-cols-5 gap-2 text-xs">
+                    <select id="fType" class="border rounded-xl px-2 py-2 col-span-2 md:col-span-1"></select>
+                    <input id="fFrom" type="date" aria-label="開始日" class="border rounded-xl px-2 py-2">
+                    <input id="fTo" type="date" aria-label="終了日" class="border rounded-xl px-2 py-2">
+                    <input id="fQ" type="search" placeholder="キーワード（説明）" class="border rounded-xl px-2 py-2 col-span-2 md:col-span-1">
+                    <div class="col-span-2 md:col-span-1 flex gap-2">
+                        <button class="flex-1 mce-btn-primary py-2" type="submit">絞り込む</button>
+                        <button id="fReset" class="px-3 py-2 rounded-xl border text-gray-500" type="button">解除</button>
+                    </div>
+                </form>
+                <p id="ledgerSummary" class="text-xs text-gray-500"></p>
+                <div id="ledgerList" class="divide-y text-xs"></div>
+                <div class="flex justify-between items-center pt-1 text-xs">
+                    <button id="prevPage" class="px-3 py-2 rounded-xl border text-gray-600 disabled:opacity-40">← 前へ</button>
+                    <span id="pageInfo" class="text-gray-400"></span>
+                    <button id="nextPage" class="px-3 py-2 rounded-xl border text-gray-600 disabled:opacity-40">次へ →</button>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- 実行前の確認 -->
+    <div id="confirmModal" class="hidden fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+        <div class="bg-white rounded-2xl shadow-xl w-full max-w-sm p-5 space-y-3">
+            <h3 id="confirmTitle" class="text-sm font-black text-gray-800">この内容で実行しますか？</h3>
+            <p id="confirmBody" class="text-sm text-gray-700 whitespace-pre-line"></p>
+            <p class="text-[11px] text-gray-400">実行すると政府の残高と台帳に反映され、取り消せません（実行者のメールも台帳に残ります）。</p>
+            <div class="flex gap-2 pt-1">
+                <button id="confirmCancel" class="flex-1 py-2 rounded-xl border text-gray-600 text-sm font-bold">キャンセル</button>
+                <button id="confirmOk" class="flex-1 mce-btn-primary py-2 text-sm">実行する</button>
+            </div>
+        </div>
+    </div>
+
+    <footer class="mce-footer">
+        <div class="mce-footer__links">
+            <a data-community-link href="#" target="_blank" rel="noopener" hidden></a>
+            <span data-community-sep class="mce-footer__sep" hidden>|</span>
+            <a href="https://discord.gg/UXpPWxyq2" target="_blank" rel="noopener">Discord</a>
+        </div>
+        &copy; 2026 Clusters MC Economy / clusters-prj.com<br>
+        表示される通貨は仮想のものであり、現実での取引に使用できるものではありません。
+    </footer>
+
+    <script src="/js/common.js"></script>
+    <script src="/js/admin-nav.js"></script>
+    <script src="/js/admin-government.js"></script>
+</body>
+</html>

@@ -2,6 +2,7 @@
 (function () {
     const items = [
         { href: '/admin', label: '管理トップ' },
+        { href: '/admin/government', label: '政府' },
         { href: '/arena-admin', label: 'アリーナ' },
         { href: '/build-admin', label: '建築量集計' },
         { href: '/tool-admin', label: 'ツール' },

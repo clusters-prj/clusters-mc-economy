@@ -19,7 +19,7 @@
         </div>
     </header>
 
-    <main class="max-w-md w-full mx-auto px-4 py-6 flex-grow space-y-6">
+    <main class="max-w-md md:max-w-3xl w-full mx-auto px-4 py-6 flex-grow space-y-6">
         <div id="forbidden" class="hidden bg-white rounded-2xl shadow-sm p-8 text-center text-gray-400 text-sm">
             管理者権限がありません
         </div>
@@ -33,6 +33,17 @@
                 <div>
                     <label class="block text-xs font-bold text-gray-500 mb-1">対象サーバー</label>
                     <select id="fServer" class="w-full border rounded-xl px-3 py-2 text-sm bg-white"></select>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-gray-500 mb-1">期間のプリセット</label>
+                    <div id="presets" class="flex flex-wrap gap-2 text-xs font-bold">
+                        <button type="button" data-preset="today" class="px-3 py-1.5 rounded-full bg-gray-100 text-gray-600 hover:bg-gray-200">今日</button>
+                        <button type="button" data-preset="yesterday" class="px-3 py-1.5 rounded-full bg-gray-100 text-gray-600 hover:bg-gray-200">昨日</button>
+                        <button type="button" data-preset="thisweek" class="px-3 py-1.5 rounded-full bg-gray-100 text-gray-600 hover:bg-gray-200">今週</button>
+                        <button type="button" data-preset="lastweek" class="px-3 py-1.5 rounded-full bg-gray-100 text-gray-600 hover:bg-gray-200">先週</button>
+                        <button type="button" data-preset="thismonth" class="px-3 py-1.5 rounded-full bg-gray-100 text-gray-600 hover:bg-gray-200">今月</button>
+                    </div>
+                    <p class="text-[10px] text-gray-400 mt-1">週は月曜はじまり。選ぶと下の開始・終了日時が入ります（あとから調整できます）。</p>
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-gray-500 mb-1">開始日時</label>
@@ -52,8 +63,45 @@
                 </div>
                 <p id="resultRange" class="text-[10px] text-gray-400"></p>
                 <p id="resultNote" class="hidden text-[10px] text-amber-700"></p>
+                <div id="rankingTools" class="hidden space-y-2">
+                    <div class="grid grid-cols-2 gap-2 text-xs">
+                        <input id="rankSearch" type="search" placeholder="プレイヤー名で検索" class="col-span-2 border rounded-xl px-3 py-2 bg-white">
+                        <select id="rankSort" class="border rounded-xl px-3 py-2 bg-white" aria-label="並べ替え">
+                            <option value="score">スコア順</option>
+                            <option value="blocks_placed">設置数順</option>
+                            <option value="blocks_broken">破壊数順</option>
+                            <option value="player_name">名前順</option>
+                        </select>
+                        <button id="rankCsv" type="button" class="border rounded-xl px-3 py-2 bg-white font-bold text-brand-700 hover:bg-gray-50">CSVでダウンロード</button>
+                    </div>
+                    <p id="rankSummary" class="text-[11px] text-gray-500"></p>
+                </div>
                 <div id="ranking" class="space-y-2"></div>
                 <p id="rankingEmpty" class="hidden text-center text-xs text-gray-400 py-6">該当する建築ログはありませんでした</p>
+            </section>
+
+            <section class="bg-white rounded-2xl shadow-sm p-4 space-y-3">
+                <div class="flex justify-between items-center">
+                    <h2 class="text-sm font-bold text-gray-500">付与実績（定期集計で実際に付与されたポイント）</h2>
+                    <a id="rewardCsv" href="#" class="text-xs font-bold text-brand-700 hover:underline whitespace-nowrap">CSV</a>
+                </div>
+                <form id="rewardFilter" class="grid grid-cols-2 md:grid-cols-5 gap-2 text-xs">
+                    <select id="rServer" class="border rounded-xl px-2 py-2 bg-white"><option value="">全サーバー</option></select>
+                    <input id="rFrom" type="date" aria-label="開始日" class="border rounded-xl px-2 py-2">
+                    <input id="rTo" type="date" aria-label="終了日" class="border rounded-xl px-2 py-2">
+                    <input id="rQ" type="search" placeholder="プレイヤー名" class="border rounded-xl px-2 py-2">
+                    <div class="col-span-2 md:col-span-1 flex gap-2">
+                        <button class="flex-1 mce-btn-primary py-2" type="submit">絞り込む</button>
+                        <button id="rReset" class="px-3 py-2 rounded-xl border text-gray-500" type="button">解除</button>
+                    </div>
+                </form>
+                <p id="rewardSummary" class="text-xs text-gray-500"></p>
+                <div id="rewardList" class="divide-y text-xs"></div>
+                <div class="flex justify-between items-center pt-1 text-xs">
+                    <button id="rPrev" class="px-3 py-2 rounded-xl border text-gray-600 disabled:opacity-40">← 前へ</button>
+                    <span id="rPageInfo" class="text-gray-400"></span>
+                    <button id="rNext" class="px-3 py-2 rounded-xl border text-gray-600 disabled:opacity-40">次へ →</button>
+                </div>
             </section>
 
             <section>

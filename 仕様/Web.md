@@ -22,7 +22,7 @@
 | `GTM_ID` | - | Google Tag Manager |
 | DB 接続情報 | 必須 | `dotenv` で読む |
 
-税率・通貨単位・コミュニティリンク等の運用設定は環境変数ではなく共有DBの `mce_settings`（[§1.4](#14-設定管理画面と共有設定)）。
+税率・通貨単位・コミュニティリンク等の運用設定は環境変数ではなく共有DBの `mce_settings`（[§1.9](#19-設定管理画面と共有設定)）。
 
 未設定だと起動時に落ちるのは `SESSION_SECRET` / `APP_BASE_URL` / `SMTP_HOST`。
 
@@ -109,7 +109,7 @@ Web 上でデジタルデータ・ツールを売買する擬似 NFT 市場。�
 
 CustomMobs プラグイン（別リポジトリ）が所有する `cm_pet_catalog` / `cm_pet_claims` を使う。カタログは `GET /api/pets/catalog`（公開）、購入は `POST /api/pets/purchase`。購入額は**全額を国庫の収入**にして台帳 `PET_SHOP_IN` を記録し、`mce_transactions` は `item_id = PET_<mob_type>`（owner = 政府）。受け取りはゲーム内の `/cmob claim`。これらのテーブルは Java 側が作るので、Paper サーバーが一度も起動していない環境ではエラーになる。
 
-### 1.4 設定管理画面と共有設定
+### 1.9 設定管理画面と共有設定
 
 管理者向けの入口は `/admin`（管理トップ）。アリーナ・建築量集計・ツールカタログ・設定へのリンクと、経済サマリー・政府台帳を表示する。各管理ページには共通ナビ（`js/admin-nav.js`）が付く。権限は従来どおり `ADMIN_EMAILS`。
 
@@ -121,6 +121,31 @@ CustomMobs プラグイン（別リポジトリ）が所有する `cm_pet_catalo
 - 対象外（各自の `.env` / `config.yml` のまま）: DB 接続情報、SMTP、`SESSION_SECRET`、`ADMIN_EMAILS`、`API_MANAGEMENT_SECRET`、`server.id`、ログ設定など、秘密またはサーバーごとに異なるもの。
 - API: `GET /api/admin/settings`（定義＋現在値）、`PUT /api/admin/settings`（`{values: {key: value}}`。1 件でも不正なら全体を保存しない）。値は型・範囲を検証する。
 - `apply: 'restart'` の設定（`build_reward.query_poll_seconds`）は Minecraft サーバーの再起動で反映される。
+
+### 1.10 政府の管理画面と台帳（`/admin/government`）
+
+`Web/web/admin-routes.js` が API を持つ（すべて管理者のみ）。台帳（`mce_government_ledger`）の金額は常に正の値で、**入金か出金かは `type` で決まる**（`LEDGER_TYPES`）。
+
+| 区分 | type | 向き |
+|---|---|---|
+| 税収 | `TAX_IN` | 入金 |
+| ペットショップ収入 | `PET_SHOP_IN` | 入金 |
+| 資金追加 | `FUND_ADD` | 入金 |
+| 資金の引き出し | `FUND_WITHDRAW` | 出金 |
+| 給付 | `FUND_DISTRIBUTE` | 出金 |
+| 建築ポイント付与 | `BUILD_REWARD` | 出金 |
+
+種類を増やしたら `LEDGER_TYPES` にも足す（足さない種類も台帳には出るが、収支の集計には入らない）。
+
+- `GET /api/admin/government/overview`: 残高と直近 30 日の収入・支出。
+- `GET /api/admin/government/stats?days=7|30|90`: 日別の収入/支出と種類別の内訳（グラフ用）。
+- `GET /api/admin/government/ledger/search`: 種類（`type` または `direction=in|out`）・期間（`from` / `to`。日付だけの `to` はその日を含む）・キーワード（`q`、説明の部分一致）・`page`（50 件ずつ）。結果の収入/支出の合計も返す。
+- `GET /api/admin/government/ledger/export.csv`: 同じ条件で CSV（UTF-8 BOM 付き、最大 5 万行。`= + - @` で始まるセルは `'` を前置して数式として実行されないようにする）。
+- `POST /api/admin/government/funds`: `{action: add|withdraw|distribute, amount, reason, to_player?}`。ゲーム内 `/mcgovernment add / withdraw / distribute` と同じ記帳（`FUND_ADD` / `FUND_WITHDRAW` / `FUND_DISTRIBUTE`）。
+  - 政府口座の行を `FOR UPDATE` でロックしたトランザクションで、残高チェックと更新を行う（同時に出金しても残高を超えない）。
+  - 理由は必須（100 文字まで）。台帳の説明の末尾に `[Web: <実行者のメール>]` が付く。金額は 1 以上 1 兆以下の整数。
+  - 給付先は名前または UUID。削除済みの法人口座・政府口座自身は選べない。同名が複数あるときは UUID で指定する。
+  - 10 分あたり 20 回までのレート制限。画面では実行前に確認ダイアログを出す。
 
 ## 2. 外部 API（`/api/v1/*`、`ext-api.js`）
 
