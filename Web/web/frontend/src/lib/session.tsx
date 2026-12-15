@@ -1,0 +1,52 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+
+import { api, type Me, type SiteConfig } from './api'
+import { navigate } from './router'
+
+type SessionState = {
+  loading: boolean
+  user: Me | null
+  site: SiteConfig
+  /** ユーザー情報を取得し直す(送金・連携の後など) */
+  reload: () => Promise<Me | null>
+  logout: () => Promise<void>
+}
+
+const defaultSite: SiteConfig = { communityUrl: '', communityName: 'コミュニティサイト', currencyName: '円' }
+const Ctx = createContext<SessionState | null>(null)
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const [loading, setLoading] = useState(true)
+  const [user, setUser] = useState<Me | null>(null)
+  const [site, setSite] = useState<SiteConfig>(defaultSite)
+
+  const reload = useCallback(async () => {
+    const { res, data } = await api('/api/user/me')
+    const me = res.ok ? (data as Me) : null
+    setUser(me)
+    return me
+  }, [])
+
+  useEffect(() => {
+    void (async () => {
+      const [, cfg] = await Promise.all([reload().catch(() => null), api('/api/site-config')])
+      if (cfg.res.ok) setSite({ ...defaultSite, ...cfg.data })
+      setLoading(false)
+    })()
+  }, [reload])
+
+  const logout = useCallback(async () => {
+    await api('/api/auth/logout', { method: 'POST' })
+    setUser(null)
+    navigate('/login')
+  }, [])
+
+  const value = useMemo(() => ({ loading, user, site, reload, logout }), [loading, user, site, reload, logout])
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>
+}
+
+export function useSession() {
+  const v = useContext(Ctx)
+  if (!v) throw new Error('SessionProvider がありません')
+  return v
+}

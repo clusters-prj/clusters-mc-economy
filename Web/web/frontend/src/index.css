@@ -16,6 +16,12 @@ body {
 }
 
 /* 夜空の背景。ガラスは背後の画像を屈折させるので、色と明暗のある背景が要る。 */
+/* ガラスは影・縁のぶんだけ、要素の外側まで canvas を描く。それで横スクロールが出ないようにクリップする
+   (overflow: hidden と違い、スクロール容器を作らないので sticky ヘッダーは効いたまま) */
+#root {
+  overflow-x: clip;
+}
+
 .sky {
   position: fixed;
   inset: 0;
@@ -43,4 +49,21 @@ body {
     radial-gradient(1px 1px at 8% 90%, #fff, transparent),
     radial-gradient(1.5px 1.5px at 46% 86%, #fff, transparent);
   opacity: 0.8;
+}
+
+/* ファイル選択: ブラウザ標準の灰色ボタンをテーマに合わせる */
+input[type="file"] {
+  font-size: 0.75rem;
+  color: rgba(255, 255, 255, 0.7);
+  max-width: 100%;
+}
+input[type="file"]::file-selector-button {
+  margin-right: 0.75rem;
+  padding: 0.5rem 0.9rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: rgba(139, 92, 246, 0.35);
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
 }
