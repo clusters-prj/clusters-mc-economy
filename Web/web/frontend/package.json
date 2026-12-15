@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "description": "Liquid Glass UI を使った試作フロント。ビルド結果は ../glass-dist/ に出力される(gitignore)。",
+  "description": "Liquid Glass UI を使ったフロント(全画面)。ビルド結果は ../glass-dist/ に出力される(gitignore)。",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

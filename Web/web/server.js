@@ -111,23 +111,39 @@ app.use(express.json());
 app.use('/api/v1', require('./ext-api'));
 
 // ==========================================
-// Liquid Glass 版メイン画面(frontend/ をビルドした glass-dist/)
+// Liquid Glass 版(frontend/ をビルドした glass-dist/)
 // ==========================================
-// 管理画面の設定 web.glass_ui(既定オフ)で切り替える。
-//  - オン: / と /main が、転送せずにガラス版の画面を返す(URLは / や /main のまま。JS/CSS は /glass/assets/ から)
-//          /main?classic=1 で従来表示(不具合時の逃げ道)
-//  - オフ: / は従来どおり(/login へ)、/main も従来表示。/glass/ は管理者だけが確認用に開ける
-//  - ビルド結果(glass-dist/index.html)が無いときは、オンでも従来表示のまま(メイン画面を壊さない)
+// 管理画面の設定 web.glass_ui(既定オフ)で、サイト全体を切り替える。
+//  - オン: GLASS_PAGES の各URLが、転送せずにガラス版(SPA)を返す。URLは変わらない。JS/CSS は /glass/assets/ から
+//          どのURLでも ?classic=1 を付けると従来表示(不具合時の逃げ道)。1日のあいだ Cookie で従来表示を保つ。?classic=0 で解除
+//  - オフ: すべて従来どおり。/glass/ は管理者だけが確認用に開ける
+//  - ビルド結果(glass-dist/index.html)が無いときは、オンでも従来表示のまま(サイトを壊さない)
+//  - 従来のまま残す画面: 設計図プレビュー(three.js の3D表示・別タブで開く)と API 仕様書(Swagger)
 const GLASS_DIR = path.join(__dirname, 'glass-dist');
+const GLASS_PAGES = [
+    '/main', '/login', '/reset-password', '/history', '/settings',
+    '/marketplace', '/marketplace-item', '/marketplace-sell', '/my-collection', '/marketplace-certificate', '/marketplace-verify',
+    '/pet-shop', '/arena',
+    '/admin', '/admin/government', '/admin/settings', '/arena-admin', '/build-admin', '/tool-admin',
+];
 const glassBuilt = () => fs.existsSync(path.join(GLASS_DIR, 'index.html'));
 const glassEnabled = () => settings.get('web.glass_ui') === 'true';
-const useGlass = (req) => glassEnabled() && glassBuilt() && req.query.classic !== '1';
+const classicRequested = (req) =>
+    req.query.classic === '1' || (req.query.classic !== '0' && /(?:^|;\s*)mce_classic=1(?:;|$)/.test(req.headers.cookie || ''));
+const useGlass = (req) => glassEnabled() && glassBuilt() && !classicRequested(req);
+app.use((req, res, next) => {
+    if (req.query.classic === '1') res.cookie('mce_classic', '1', { maxAge: 24 * 60 * 60 * 1000, httpOnly: true, sameSite: 'lax', secure: req.secure });
+    else if (req.query.classic === '0') res.clearCookie('mce_classic');
+    next();
+});
 const sendGlassIndex = (res) => {
     res.set('Cache-Control', 'no-cache'); // 配置し直したらすぐ反映されるように
     res.sendFile(path.join(GLASS_DIR, 'index.html'));
 };
 // 静的配信(public/index.html = /login への転送)より先に、トップ(/)を処理する
 app.get('/', (req, res, next) => (useGlass(req) ? sendGlassIndex(res) : next()));
+// 従来の各ページのルート(下のほうにある)より先に評価されるよう、ここで SPA を返す。無効・未配置なら次のルート(従来ページ)へ進む
+app.get(GLASS_PAGES, (req, res, next) => (useGlass(req) ? sendGlassIndex(res) : next()));
 
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -819,7 +835,6 @@ app.use('/glass', async (req, res, next) => {
     res.redirect('/main');
 }, express.static(GLASS_DIR));
 app.get('/main', (req, res) => {
-    if (useGlass(req)) return sendGlassIndex(res);
     sendHtmlWithGTM(path.join(__dirname, 'public', 'main.html'), res);
 });
 app.get('/history', (req, res) => {

@@ -1,5 +1,6 @@
 // 画面共通の小さな部品。ガラス部品(GlassCard/GlassButton/GlassInput...)を、このアプリの見た目で使うための薄いラッパー。
 import { useEffect, type ComponentProps, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
 import { GlassButton, GlassCard } from '@/components/liquid-glass'
 
@@ -73,14 +74,15 @@ export function Pill({ tone, children }: { tone: 'green' | 'red' | 'amber' | 'gr
   return <span className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white ${c}`}>{children}</span>
 }
 
-/** 画面中央のモーダル(スマホでは下から)。背景クリック・Escで閉じる */
+/** 画面中央のモーダル(スマホでは下から)。背景クリック・Escで閉じる。
+ *  <main> の中だと、後ろにあるフッター等の重なり順に負けてクリックを奪われるので、body 直下に描く */
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   useEffect(() => {
     const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
   }, [onClose])
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-[90] flex items-end justify-center bg-black/50 p-3 sm:items-center"
       role="dialog"
@@ -97,6 +99,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
         </div>
         {children}
       </GlassCard>
-    </div>
+    </div>,
+    document.body,
   )
 }

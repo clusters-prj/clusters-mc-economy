@@ -16,6 +16,7 @@ MinecraftKaguya から切り出した経済システム一式。
 ```bash
 mvn -B clean package          # プラグイン (Java 25 / MCSkinBridge は 21)
 cd Web/web && npm install && node server.js
+cd Web/web/frontend && npm ci && npm run build   # Liquid Glass 版フロント → Web/web/glass-dist/ (任意。管理画面の設定で切り替え)
 ```
 
 各 Web は `.env.example` を元に `.env` を用意する。

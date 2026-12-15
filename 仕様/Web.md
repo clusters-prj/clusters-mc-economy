@@ -118,7 +118,7 @@ CustomMobs プラグイン（別リポジトリ）が所有する `cm_pet_catalo
 - 設定の定義（キー・型・既定値・説明）は `Web/web/settings.js` の `SCHEMA` が唯一の一覧。起動時に未登録のキーだけ既定値を投入する。
 - キーは MCEconomy の `config.yml` と同じドット記法（例: `economy.tax_rate`）。MCEconomy は `SettingsSync` が 30 秒ごと（`/mce reload` 時も）に `mce_settings` を読み、**`config.yml` の同名の値を上書き**する。型は `config.yml` 側の値に合わせる。
 - Web 専用のキーは `web.*`（コミュニティサイトの名前・URL、`web.glass_ui`）。Java は無視する。
-- `web.glass_ui`（既定オフ）: Liquid Glass 版メイン画面（`Web/web/frontend` をビルドした `glass-dist/`、`/glass/` で配信）の切り替え。オンで `/`（トップ）と `/main` が、転送せずにガラス版の画面を返す（`/glass/` そのものは `/` に寄せる。`/main?classic=1` で従来表示）。オフの間 `/glass/` は管理者だけが開ける。`glass-dist/` が無いサーバーではオンでも従来表示のまま。詳細は `Web/web/frontend/README.md`。
+- `web.glass_ui`（既定オフ）: Liquid Glass 版フロント（`Web/web/frontend` をビルドした `glass-dist/`）でサイト全体を切り替える。オンで `/` と `server.js` の `GLASS_PAGES` の各URLが、転送せずにガラス版（SPA）を返す。どのURLでも `?classic=1` で従来表示（Cookie で1日保持、`?classic=0` で解除）。オフの間 `/glass/` は管理者だけが開ける。`glass-dist/` が無いサーバーではオンでも従来表示のまま。設計図プレビューと API 仕様書は従来ページのまま。詳細は `Web/web/frontend/README.md`。
 - 対象外（各自の `.env` / `config.yml` のまま）: DB 接続情報、SMTP、`SESSION_SECRET`、`ADMIN_EMAILS`、`API_MANAGEMENT_SECRET`、`server.id`、ログ設定など、秘密またはサーバーごとに異なるもの。
 - API: `GET /api/admin/settings`（定義＋現在値）、`PUT /api/admin/settings`（`{values: {key: value}}`。1 件でも不正なら全体を保存しない）。値は型・範囲を検証する。
 - `apply: 'restart'` の設定（`build_reward.query_poll_seconds`）は Minecraft サーバーの再起動で反映される。
