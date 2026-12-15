@@ -1,0 +1,46 @@
+@import "tailwindcss";
+
+/* ダークモードは <html class="dark"> で切り替える(夜空テーマ固定) */
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: #1e1b4b;
+  font-family: system-ui, -apple-system, "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+}
+
+/* 夜空の背景。ガラスは背後の画像を屈折させるので、色と明暗のある背景が要る。 */
+.sky {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background:
+    radial-gradient(60vmax 60vmax at 85% -10%, rgba(251, 191, 36, 0.35), transparent 60%),
+    radial-gradient(70vmax 70vmax at 0% 30%, rgba(139, 92, 246, 0.55), transparent 62%),
+    radial-gradient(60vmax 60vmax at 100% 80%, rgba(56, 189, 248, 0.35), transparent 62%),
+    linear-gradient(180deg, #2e1065 0%, #1e1b4b 55%, #172554 100%);
+}
+
+.sky::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(1.5px 1.5px at 12% 18%, #fff, transparent),
+    radial-gradient(1px 1px at 30% 42%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 55% 12%, #fde68a, transparent),
+    radial-gradient(1px 1px at 72% 36%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 88% 22%, #fff, transparent),
+    radial-gradient(1px 1px at 20% 70%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 64% 64%, #fff, transparent),
+    radial-gradient(1px 1px at 92% 78%, #fde68a, transparent),
+    radial-gradient(1px 1px at 8% 90%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 46% 86%, #fff, transparent);
+  opacity: 0.8;
+}

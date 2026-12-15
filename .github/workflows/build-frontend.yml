@@ -1,0 +1,43 @@
+name: Frontend Build
+
+# Web/web/frontend (Vite + React) の型チェックとビルド。
+# 成果物 web-glass.tar.gz は artifact に保存する(本番では展開して Web/web/public/glass/ に置くだけ)。
+on:
+  push:
+    branches: [ "**" ]
+    paths:
+      - 'Web/web/frontend/**'
+      - '.github/workflows/build-frontend.yml'
+  pull_request:
+    branches: [ "main" ]
+    paths:
+      - 'Web/web/frontend/**'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Web/web/frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: Web/web/frontend/package-lock.json
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+
+      - name: Package
+        working-directory: Web/web/public
+        run: tar czf "$GITHUB_WORKSPACE/web-glass.tar.gz" glass
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-glass
+          path: web-glass.tar.gz
+          if-no-files-found: error

@@ -21,3 +21,7 @@ Web/web/public/uploads/marketplace-previews/*
 
 .DS_Store
 Thumbs.db
+
+# フロント試作(Vite)のビルド成果物・依存
+Web/web/frontend/node_modules/
+Web/web/public/glass/
