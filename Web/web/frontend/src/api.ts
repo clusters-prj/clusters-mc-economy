@@ -1,6 +1,6 @@
 // 既存の Express API(同一オリジン、セッションCookie)を呼ぶだけの薄いラッパー。
 export type Account = { uuid: string; player_name: string; type: string; balance: number | string }
-export type Me = { id: number; email: string; accounts?: Account[]; corporate_accounts?: Account[] }
+export type Me = { id: number; email: string; is_admin?: boolean; accounts?: Account[]; corporate_accounts?: Account[] }
 
 export async function fetchMe(): Promise<Me | null> {
   const res = await fetch('/api/user/me')

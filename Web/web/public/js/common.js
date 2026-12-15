@@ -16,7 +16,44 @@ window.mce = {
         const { res, data } = await this.fetchJson('/api/user/me');
         if (res.status === 401) return null;
         if (!res.ok) throw new Error(data.error || 'ユーザー情報の取得に失敗しました');
+        this._userFetched = true;
+        this.showAdminLink(data);
         return data;
+    },
+
+    // 管理者にだけ、ヘッダーに「管理」リンク(/admin)を出す。
+    // 管理画面そのものには専用ナビがあるので出さない。表示の有無は見た目だけの話で、権限は各管理APIが判定する。
+    showAdminLink(user) {
+        if (!user || !user.is_admin) return;
+        const here = window.location.pathname;
+        if (here.startsWith('/admin') || here.endsWith('-admin')) return;
+        const inner = document.querySelector('.mce-header__inner');
+        if (!inner || inner.querySelector('[data-admin-link]')) return;
+        const make = (extra) => {
+            const a = document.createElement('a');
+            a.href = '/admin';
+            a.textContent = '管理';
+            a.dataset.adminLink = '';
+            a.className = `mce-navbtn ${extra}`.trim();
+            return a;
+        };
+        const logout = document.getElementById('logoutBtn');
+        const group = logout ? logout.parentElement : null;
+        if (group && group !== inner) {
+            group.insertBefore(make(''), logout);
+            // メイン画面のように、ナビのグループがスマホ幅では隠れている(hidden md:flex)場合は、
+            // スマホ幅用にヘッダー右端へもう1つ出す
+            if (group.classList.contains('hidden')) inner.appendChild(make('md:hidden'));
+        } else if (logout) {
+            // ヘッダー直下に「戻る+タイトル」と「ログアウト」だけがあるページ: そのまま挿すと中央に浮くので、
+            // ログアウトと一緒に右寄せのグループへ入れる
+            const wrap = document.createElement('div');
+            wrap.className = 'flex items-center gap-1';
+            inner.insertBefore(wrap, logout);
+            wrap.append(make(''), logout);
+        } else {
+            inner.appendChild(make(''));
+        }
     },
 
     async requireAuth() {
@@ -192,3 +229,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }, { passive: true });
 })();
+
+// ユーザー情報を取得しないページ(マーケット一覧・アイテム詳細など)でも管理リンクを出すため、
+// 他の処理が /api/user/me を取りにいかなかったときだけ、ここで1回取得する。
+// 失敗(未ログイン含む)しても何もしない。
+setTimeout(async () => {
+    if (window.mce._userFetched || !document.querySelector('.mce-header__inner')) return;
+    if (['/login', '/reset-password'].includes(window.location.pathname)) return;
+    try {
+        const res = await fetch('/api/user/me');
+        if (res.ok) window.mce.showAdminLink(await res.json());
+    } catch (_) { /* 管理リンクが出ないだけ */ }
+}, 900);

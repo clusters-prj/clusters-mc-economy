@@ -1119,6 +1119,8 @@ app.get('/api/user/me', requireAuth, async (req, res) => {
 
         res.json({
             email: userRows[0].email,
+            // 画面に「管理」リンクを出すかの判定にだけ使う。権限の強制は各管理APIの requireAdmin が行う
+            is_admin: ADMIN_EMAILS.includes(String(userRows[0].email).toLowerCase()),
             discord_id: userRows[0].discord_id,
             accounts: accounts,
             corporate_accounts: corporateAccounts

@@ -57,6 +57,11 @@ export function App() {
             >
               {linked.length > 0 ? '連携済み' : '未連携'}
             </span>
+            {me?.is_admin && (
+              <GlassButton size="sm" pull={false} onClick={() => { window.location.href = '/admin' }}>
+                管理
+              </GlassButton>
+            )}
             <GlassButton size="sm" pull={false} onClick={() => { window.location.href = '/settings' }}>
               設定
             </GlassButton>
