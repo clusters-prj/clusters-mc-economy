@@ -4,8 +4,7 @@ MinecraftKaguya から切り出した経済システム一式。
 
 | ディレクトリ | 内容 |
 |---|---|
-| `Web/web` | Web ダッシュボード / マーケットプレイス (Node.js, ポート 3200) |
-| `Web/api` | 外部連携用 REST API (Node.js, ポート 3000) |
+| `Web/web` | Web ダッシュボード / マーケットプレイス / 外部連携 API (`/api/v1/*`) (Node.js, ポート 3200・ドメイン 1 つ) |
 | `プラグイン/MCEconomy` | Paper プラグイン |
 | `プラグイン/MCSkinBridge` | Geyser Extension (Paper ではない) |
 | `仕様/` | DB・プラグイン・Web 等の仕様書 |
@@ -17,7 +16,6 @@ MinecraftKaguya から切り出した経済システム一式。
 ```bash
 mvn -B clean package          # プラグイン (Java 25 / MCSkinBridge は 21)
 cd Web/web && npm install && node server.js
-cd Web/api && npm install && node server.js
 ```
 
 各 Web は `.env.example` を元に `.env` を用意する。

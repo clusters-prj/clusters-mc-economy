@@ -112,6 +112,9 @@ app.use(helmet({
     crossOriginOpenerPolicy: false // ★ これを追加（GTMのデバッグ通信を許可）
 }));
 app.use(express.json());
+
+// 外部連携API (旧 Web/api)。独自のCORS(全許可)を持つため、下のCORS設定・セッションより前にマウントする
+app.use('/api/v1', require('./ext-api'));
 app.use(express.static(path.join(__dirname, 'public')));
 
 // フッター等に出す公開サイト設定 (未設定ならリンクは表示されない)
@@ -522,8 +525,8 @@ async function initDatabase() {
         } catch (err) {
             if (err.code !== 'ER_DUP_FIELDNAME') throw err;
         }
-        // mce-api (Web/api/server.js) と共有するAPIキー管理テーブル。
-        // mce-api側で既に作成されている想定だが、起動順序に依存しないようここでも定義しておく。
+        // 外部連携API (ext-api.js) と共有するAPIキー管理テーブル。
+        // 起動順序に依存しないようここで作成する。
         await conn.query(`
             CREATE TABLE IF NOT EXISTS mce_api_keys (
                 id INT AUTO_INCREMENT PRIMARY KEY,
@@ -781,6 +784,9 @@ app.get('/settings', (req, res) => {
 });
 app.get('/arena', (req, res) => {
     sendHtmlWithGTM(path.join(__dirname, 'public', 'arena.html'), res);
+});
+app.get('/api-docs', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'api-docs.html'));
 });
 app.get('/arena-admin', (req, res) => {
     sendHtmlWithGTM(path.join(__dirname, 'public', 'arena-admin.html'), res);
@@ -1188,7 +1194,7 @@ const assertOwnsCorporateAccount = async (conn, uuid, webUserId) => {
 };
 
 // 法人口座用のAPIキー発行
-// mce-api (Web/api/server.js) が使う mce_api_keys テーブルへ直接発行する。
+// 外部連携API (ext-api.js) が使う mce_api_keys テーブルへ直接発行する。
 // 実在プレイヤーの口座は誤発行・乗っ取りのリスクがあるため対象外とし、
 // 自分が作成した法人口座に限定する。
 app.post('/api/corporate-accounts/:uuid/api-keys', requireAuth, async (req, res) => {

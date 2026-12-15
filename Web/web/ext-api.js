@@ -1,27 +1,19 @@
-// BigIntをJSONで出力できるようにシリアライズ方法を定義
-BigInt.prototype.toJSON = function() {
-    return this.toString();
-};
-
-require('dotenv').config(); // 環境変数のロード
-const express = require('express');
-const path = require('path');
+// 外部連携API (旧 Web/api の統合)。server.js から /api/v1 にマウントされる。
+//   /api/v1/wallet/*        : APIキー(Bearer mcp_...)で認証する自動送金・残高取得
+//   /api/v1/internal/keys/* : X-Management-Secret で保護されたAPIキー管理
+// 公開の読み取りAPI(残高・ランキング・ショップ等)は server.js 側に同じものがあるため、ここには持たない。
 const crypto = require('crypto');
+const express = require('express');
 const rateLimit = require('express-rate-limit');
 const pool = require('./db');
-const app = express();
-const PORT = 3000;
 
-app.use(express.json());
+const router = express.Router();
 
-// 静的ファイルの配信設定
-app.use(express.static(path.join(__dirname, 'public')));
-
-// CORSを許可
-app.use((req, res, next) => {
+// 外部サイト(ブラウザ)からも Bearer 認証で呼べるよう、このルーターだけ CORS を全許可にする
+router.use((req, res, next) => {
     res.header("Access-Control-Allow-Origin", "*");
-    res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization");
-    res.header("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization, X-Management-Secret");
+    res.header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
     if (req.method === "OPTIONS") {
         return res.sendStatus(204);
     }
@@ -54,34 +46,6 @@ const parseAmount = (value) => {
     }
 };
 
-// ==========================================
-// 0. データベース初期化 ＆ レートリミット設定
-// ==========================================
-
-// APIキーを管理するテーブルの自動作成
-async function initDatabase() {
-    let conn;
-    try {
-        conn = await pool.getConnection();
-        await conn.query(`
-            CREATE TABLE IF NOT EXISTS mce_api_keys (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                minecraft_uuid VARCHAR(36) NOT NULL,
-                key_name VARCHAR(100) NOT NULL,
-                key_hash VARCHAR(64) NOT NULL UNIQUE,
-                key_hint VARCHAR(8) NOT NULL,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                last_used_at TIMESTAMP NULL DEFAULT NULL
-            )
-        `);
-        console.log("[Init] mce_api_keys table checked/created.");
-    } catch (err) {
-        console.error("Database initialization failed:", err);
-    } finally {
-        if (conn) conn.release();
-    }
-}
-
 // Botや外部スクリプトの過剰アクセスを防ぐレートリミット設定（1分間に60回まで）
 const apiLimiter = rateLimit({
     windowMs: 1 * 60 * 1000,
@@ -90,10 +54,6 @@ const apiLimiter = rateLimit({
     legacyHeaders: false,
     message: { error: "リクエスト回数の制限を超えました。しばらく待ってから再度お試しください。" }
 });
-
-// ==========================================
-// 0.5. 認証用ミドルウェア
-// ==========================================
 
 // 外部プログラムからのAPIキー（Bearerトークン）を検証するミドルウェア
 const requireApiKey = async (req, res, next) => {
@@ -131,198 +91,11 @@ const requireApiKey = async (req, res, next) => {
 };
 
 // ==========================================
-// 1. プレイヤー・経済関連 (mce_balances)
-// ==========================================
-
-// 特定プレイヤーの残高・情報取得 (パブリック)
-app.get('/api/economy/balance/:uuid', async (req, res) => {
-    let conn;
-    try {
-        conn = await pool.getConnection();
-        const rows = await conn.query("SELECT uuid, player_name, balance FROM mce_balances WHERE uuid = ?", [req.params.uuid]);
-        if (rows.length === 0) return res.status(404).json({ error: "Player not found" });
-        res.json(rows[0]);
-    } catch (err) {
-        sendServerError(res, err);
-    } finally {
-        if (conn) conn.release();
-    }
-});
-
-// 長者番付（ランキング）TOP100 - 政府口座は除外 (パブリック)
-app.get('/api/economy/ranking', async (req, res) => {
-    let conn;
-    try {
-        conn = await pool.getConnection();
-        const rows = await conn.query(
-            "SELECT player_name, balance FROM mce_balances WHERE uuid != ? ORDER BY balance DESC LIMIT 100", 
-            [GOV_UUID]
-        );
-        res.json(rows);
-    } catch (err) {
-        sendServerError(res, err);
-    } finally {
-        if (conn) conn.release();
-    }
-});
-
-// ==========================================
-// 2. ショップ関連 (mce_shops)
-// ==========================================
-
-// 全ショップ一覧 (パブリック)
-app.get('/api/shops', async (req, res) => {
-    let conn;
-    try {
-        const { item, server_id } = req.query;
-        conn = await pool.getConnection();
-        
-        let query = `
-            SELECT s.*, b.player_name AS owner_name 
-            FROM mce_shops s
-            JOIN mce_balances b ON s.owner_uuid = b.uuid
-            WHERE 1=1
-        `;
-        const params = [];
-
-        if (item) {
-            query += " AND s.item_material = ?";
-            params.push(item);
-        }
-        if (server_id) {
-            query += " AND s.server_id = ?";
-            params.push(server_id);
-        }
-        
-        query += " ORDER BY s.price ASC"; 
-        const rows = await conn.query(query, params);
-        res.json(rows);
-    } catch (err) {
-        sendServerError(res, err);
-    } finally {
-        if (conn) conn.release();
-    }
-});
-
-// 特定の店主(UUID)が持つショップ一覧 (パブリック)
-app.get('/api/shops/owner/:uuid', async (req, res) => {
-    let conn;
-    try {
-        conn = await pool.getConnection();
-        const rows = await conn.query("SELECT * FROM mce_shops WHERE owner_uuid = ?", [req.params.uuid]);
-        res.json(rows);
-    } catch (err) {
-        sendServerError(res, err);
-    } finally {
-        if (conn) conn.release();
-    }
-});
-
-// ==========================================
-// 3. トランザクション履歴 (mce_transactions)
-// ==========================================
-
-// 全取引履歴 (パブリック)
-app.get('/api/transactions', async (req, res) => {
-    let conn;
-    try {
-        conn = await pool.getConnection();
-        const rows = await conn.query("SELECT * FROM mce_transactions ORDER BY timestamp DESC LIMIT 100");
-        res.json(rows);
-    } catch (err) {
-        sendServerError(res, err);
-    } finally {
-        if (conn) conn.release();
-    }
-});
-
-// 特定プレイヤーに関わる取引履歴 (パブリック)
-app.get('/api/transactions/player/:uuid', async (req, res) => {
-    let conn;
-    try {
-        conn = await pool.getConnection();
-        const rows = await conn.query(
-            "SELECT * FROM mce_transactions WHERE buyer_uuid = ? OR owner_uuid = ? ORDER BY timestamp DESC LIMIT 50",
-            [req.params.uuid, req.params.uuid]
-        );
-        res.json(rows);
-    } catch (err) {
-        sendServerError(res, err);
-    } finally {
-        if (conn) conn.release();
-    }
-});
-
-// 店主の売上統計 (パブリック)
-app.get('/api/analytics/shop/:uuid', async (req, res) => {
-    let conn;
-    try {
-        conn = await pool.getConnection();
-        const rows = await conn.query(`
-            SELECT 
-                DATE_FORMAT(timestamp, '%Y-%m-%d') AS date,
-                COUNT(*) AS sales_count,
-                SUM(price_total) AS total_revenue,
-                SUM(net_profit) AS total_profit
-            FROM mce_transactions
-            WHERE owner_uuid = ?
-            GROUP BY date
-            ORDER BY date DESC LIMIT 30
-        `, [req.params.uuid]);
-        res.json(rows);
-    } catch (err) {
-        sendServerError(res, err);
-    } finally {
-        if (conn) conn.release();
-    }
-});
-
-// ==========================================
-// 4. マクロ経済・政府公文書 (mce_government_ledger)
-// ==========================================
-
-// サーバー全体の経済指標サマリー (パブリック)
-app.get('/api/admin/economy/summary', async (req, res) => {
-    let conn;
-    try {
-        conn = await pool.getConnection();
-        const totalAmountRow = await conn.query("SELECT SUM(balance) AS total FROM mce_balances WHERE uuid != ?", [GOV_UUID]);
-        const govBalanceRow = await conn.query("SELECT balance FROM mce_balances WHERE uuid = ?", [GOV_UUID]);
-        const totalTaxRow = await conn.query("SELECT SUM(tax_amount) AS total_tax FROM mce_transactions");
-
-        res.json({
-            market_money_supply: totalAmountRow[0].total || 0,
-            government_reserve: govBalanceRow[0]?.balance || 0,
-            total_tax_collected: totalTaxRow[0].total_tax || 0
-        });
-    } catch (err) {
-        sendServerError(res, err);
-    } finally {
-        if (conn) conn.release();
-    }
-});
-
-// 政府収支台帳の取得 (パブリック)
-app.get('/api/admin/government/ledger', async (req, res) => {
-    let conn;
-    try {
-        conn = await pool.getConnection();
-        const rows = await conn.query("SELECT * FROM mce_government_ledger ORDER BY timestamp DESC LIMIT 100");
-        res.json(rows);
-    } catch (err) {
-        sendServerError(res, err);
-    } finally {
-        if (conn) conn.release();
-    }
-});
-
-
-// ==========================================
 // 5. 【新規】デベロッパー向け 自動送金・残高取得 API (v1)
 // ==========================================
 
 // [APIキー認証専用] キーに紐づくマイクラアカウントの残高を確認する
-app.get('/api/v1/wallet/me', apiLimiter, requireApiKey, async (req, res) => {
+router.get('/wallet/me', apiLimiter, requireApiKey, async (req, res) => {
     let conn;
     try {
         conn = await pool.getConnection();
@@ -337,7 +110,7 @@ app.get('/api/v1/wallet/me', apiLimiter, requireApiKey, async (req, res) => {
 });
 
 // [APIキー認証専用] キーに紐づくマイクラアカウント本人の取引履歴を取得する
-app.get('/api/v1/wallet/transactions', apiLimiter, requireApiKey, async (req, res) => {
+router.get('/wallet/transactions', apiLimiter, requireApiKey, async (req, res) => {
     let conn;
     try {
         conn = await pool.getConnection();
@@ -354,7 +127,7 @@ app.get('/api/v1/wallet/transactions', apiLimiter, requireApiKey, async (req, re
 });
 
 // [APIキー認証専用] キーに紐づくマイクラアカウント本人の売上統計を取得する
-app.get('/api/v1/wallet/analytics', apiLimiter, requireApiKey, async (req, res) => {
+router.get('/wallet/analytics', apiLimiter, requireApiKey, async (req, res) => {
     let conn;
     try {
         conn = await pool.getConnection();
@@ -378,7 +151,7 @@ app.get('/api/v1/wallet/analytics', apiLimiter, requireApiKey, async (req, res) 
 });
 
 // [APIキー認証専用] 自動送金エンドポイント
-app.post('/api/v1/wallet/send', apiLimiter, requireApiKey, async (req, res) => {
+router.post('/wallet/send', apiLimiter, requireApiKey, async (req, res) => {
     const { to_player, amount } = req.body;
     
     const parsedAmount = parseAmount(amount);
@@ -459,7 +232,7 @@ const requireManagementSecret = (req, res, next) => {
 };
 
 // キーの発行 (POST)
-app.post('/api/internal/keys/generate', apiLimiter, requireManagementSecret, async (req, res) => {
+router.post('/internal/keys/generate', apiLimiter, requireManagementSecret, async (req, res) => {
     const { minecraft_uuid, key_name } = req.body;
     if (!minecraft_uuid || !key_name) return res.status(400).json({ error: "minecraft_uuid と key_name が必要です" });
 
@@ -487,7 +260,7 @@ app.post('/api/internal/keys/generate', apiLimiter, requireManagementSecret, asy
 });
 
 // キーの一覧確認 (GET)
-app.get('/api/internal/keys', apiLimiter, requireManagementSecret, async (req, res) => {
+router.get('/internal/keys', apiLimiter, requireManagementSecret, async (req, res) => {
     let conn;
     try {
         conn = await pool.getConnection();
@@ -501,7 +274,7 @@ app.get('/api/internal/keys', apiLimiter, requireManagementSecret, async (req, r
 });
 
 // キーの削除 (DELETE)
-app.delete('/api/internal/keys/:id', apiLimiter, requireManagementSecret, async (req, res) => {
+router.delete('/internal/keys/:id', apiLimiter, requireManagementSecret, async (req, res) => {
     let conn;
     try {
         conn = await pool.getConnection();
@@ -515,8 +288,5 @@ app.delete('/api/internal/keys/:id', apiLimiter, requireManagementSecret, async 
 });
 
 
-// 起動
-app.listen(PORT, async () => {
-    await initDatabase();
-    console.log(`Clusters MC Economy External-API Server running on port ${PORT}`);
-});
+
+module.exports = router;

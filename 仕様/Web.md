@@ -1,13 +1,12 @@
-# Web 仕様書（mce-web / mce-api）
+# Web 仕様書（mce-web）
 
-2 つの Node.js (Express) アプリが共有 MariaDB（[DB.md](DB.md)）を直接読み書きする。Minecraft サーバーとの連携は DB 経由のみ。
+1 つの Node.js (Express) アプリ（mce-web）が共有 MariaDB（[DB.md](DB.md)）を直接読み書きする。Minecraft サーバーとの連携は DB 経由のみ。
 
 | アプリ | 場所 | ポート | 役割 |
 |---|---|---|---|
-| mce-web | `Web/web` | 3200 固定 | 一般向けダッシュボード・送金・マーケットプレイス・アリーナ・管理画面 |
-| mce-api | `Web/api` | 3000 固定 | 外部連携用 REST API（法人口座の API キー向け） |
+| mce-web | `Web/web` | 3200 固定 | 一般向けダッシュボード・送金・マーケットプレイス・アリーナ・管理画面、および外部連携 API（`/api/v1/*`、`ext-api.js`）。**ドメインは 1 つ** |
 
-起動は `npm install` → `node server.js`。接続情報は各アプリの `.env`（gitignore 済み）。本番の mce-web は VM 105（Web-1）で pm2（プロセス名 `mce-web`）。
+起動は `npm install` → `node server.js`。接続情報は `.env`（gitignore 済み）。本番の mce-web は VM 105（Web-1）で pm2（プロセス名 `mce-web`）。
 
 ## 1. mce-web
 
@@ -111,35 +110,37 @@ Web 上でデジタルデータ・ツールを売買する擬似 NFT 市場。�
 
 CustomMobs プラグイン（別リポジトリ）が所有する `cm_pet_catalog` / `cm_pet_claims` を使う。カタログは `GET /api/pets/catalog`（公開）、購入は `POST /api/pets/purchase`。購入額は**全額を国庫の収入**にして台帳 `PET_SHOP_IN` を記録し、`mce_transactions` は `item_id = PET_<mob_type>`（owner = 政府）。受け取りはゲーム内の `/cmob claim`。これらのテーブルは Java 側が作るので、Paper サーバーが一度も起動していない環境ではエラーになる。
 
-## 2. mce-api（外部 API）
+## 2. 外部 API（`/api/v1/*`、`ext-api.js`）
+
+旧 mce-api（`Web/api`、ポート 3000）は mce-web に統合した。ドメイン・プロセスとも 1 つ。
 
 法人口座の所有者が mce-web で発行した API キーで、残高照会・取引履歴・送金を自動化するための API。
 
 ### 2.1 共通仕様
 - キー形式: `mcp_` + 48 桁の hex。発行時にのみ表示され、DB には SHA-256 ハッシュと末尾 4 桁（`key_hint`）だけを保存する。認証は `Authorization: Bearer mcp_...`。成功ごとに `last_used_at` を更新する。
 - レート制限: 1 分あたり 60 リクエスト（`apiLimiter`）。
-- CORS は `*`（GET / POST / OPTIONS）。
-- `.env` は mce-web と別に用意し、管理用に `API_MANAGEMENT_SECRET` が必要。
+- CORS は `/api/v1` に対してだけ `*`（GET / POST / DELETE / OPTIONS）。
+- 管理用に `.env` の `API_MANAGEMENT_SECRET` が必要（未設定なら管理エンドポイントは無効）。
 - エラーは `sendServerError` で汎用メッセージに丸める。金額は `BigInt`（`parseAmount`）。
 
 ### 2.2 エンドポイント
 
 | 区分 | API | 認証 |
 |---|---|---|
-| 公開 | `GET /api/economy/balance/:uuid`、`/api/economy/ranking`、`/api/shops`、`/api/shops/owner/:uuid`、`/api/transactions`、`/api/transactions/player/:uuid`、`/api/analytics/shop/:uuid`、`/api/admin/economy/summary`、`/api/admin/government/ledger` | なし |
+| 公開 | `GET /api/economy/balance/:uuid`、`/api/economy/ranking`、`/api/shops`、`/api/shops/owner/:uuid`、`/api/transactions`、`/api/transactions/player/:uuid`、`/api/analytics/shop/:uuid`（mce-web 本体のルート。仕様書は `/api-docs`） | なし |
 | キー認証 | `GET /api/v1/wallet/me`（残高） | API キー |
 | キー認証 | `GET /api/v1/wallet/transactions`（直近 50 件） | API キー |
 | キー認証 | `GET /api/v1/wallet/analytics`（日別売上 30 日） | API キー |
 | キー認証 | `POST /api/v1/wallet/send`（`to_player`, `amount`） | API キー |
-| 管理 | `POST /api/internal/keys/generate`、`GET /api/internal/keys`、`DELETE /api/internal/keys/:id` | `X-Management-Secret` ヘッダ |
+| 管理 | `POST /api/v1/internal/keys/generate`、`GET /api/v1/internal/keys`、`DELETE /api/v1/internal/keys/:id` | `X-Management-Secret` ヘッダ |
 
 - 送金は `mce_transactions` に `server_id = API_BOT`、`item_id = BOT_TRANSFER` で記録する（税なし）。
 - 管理シークレットの比較は SHA-256 に潰してから `timingSafeEqual` で行う（時間差攻撃対策）。
 
 ## 3. 既知の差異・注意点
 
-- 公開 API（`/api/admin/economy/summary` と `/api/admin/government/ledger` を含む）の mce-api 側は認証が無い。公開してよい情報かは運用で判断する。
-- mce-api の `/api/v1/wallet/send` は、mce-web の `/api/wallet/send` と違って**削除済み法人口座を送金先から除外しない**。
-- mce-api の API キーの送金先は名前・UUID 指定のみで、自分宛て以外の制限は無い。
+- 統合前の mce-api は `/api/admin/economy/summary` と `/api/admin/government/ledger` を認証なしで公開していたが、統合後は mce-web 本体の管理者認証つきルートだけになった（外部から匿名で見たい場合は別途公開ルートを作る）。
+- `/api/v1/wallet/send` は、mce-web の `/api/wallet/send` と違って**削除済み法人口座を送金先から除外しない**。
+- API キーの送金先は名前・UUID 指定のみで、自分宛て以外の制限は無い。
 - アリーナのベットは「最初に連携した UUID」固定の口座から引き落とされる（[アリーナ.md](アリーナ.md)）。
 - 税率の二重管理（mce-web `.env` と Paper `config.yml`）。

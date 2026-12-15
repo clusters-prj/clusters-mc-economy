@@ -1,10 +1,10 @@
 # Clusters MC Economy データベース仕様書 (v2.0)
 
-複数の Minecraft サーバー（mc1 / mc2 / mc3）と Web（mce-web / mce-api）が共有する中央 MariaDB の仕様。
+複数の Minecraft サーバー（mc1 / mc2 / mc3）と Web（mce-web）が共有する中央 MariaDB の仕様。
 スキーマの実体は次のコードで、本書はそれに追従する。食い違いがあればコードが正。
 
 - Java 側: `プラグイン/MCEconomy/.../database/DatabaseManager.java` の `createTables()`
-- Web 側: `Web/web/server.js` の `initDatabase()`、`Web/api/server.js` の `initDatabase()`
+- Web 側: `Web/web/server.js` の `initDatabase()`
 
 ## 1. 基本方針
 
@@ -33,7 +33,7 @@
 | `mce_build_query_results` | Java | 上記の結果 |
 | `mce_active_skins` | 共有 | 使用中スキン |
 | `mce_tool_catalog` | 共有（Web は SELECT のみ） | ツールアイテムのカタログ |
-| `mce_api_keys` | mce-web / mce-api | 外部 API キー（SHA-256 ハッシュ） |
+| `mce_api_keys` | mce-web | 外部 API キー（SHA-256 ハッシュ） |
 | `web_users` | Web | Web アカウント |
 | `account_links` | Web | Web アカウントと Minecraft UUID の紐付け |
 | `email_verifications` | Web | メール認証待ち登録 |
@@ -250,4 +250,4 @@
 | 128 / 129 / 130 | MS-K1 / K2 / K3 | Paper サーバー（`server.id` = mc1 / mc2 / mc3） |
 | - | DB | MariaDB `10.2.1.27:3306`（`mceconomy`） |
 
-mce-api はポート 3000 の別プロセス。接続情報は各アプリの `.env` / `config.yml` に置き、リポジトリには含めない。
+Web は mce-web 1 プロセス（外部 API 含む）。接続情報は各アプリの `.env` / `config.yml` に置き、リポジトリには含めない。
