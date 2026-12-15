@@ -366,3 +366,30 @@ input[type="file"]::file-selector-button {
 input[type="file"]::file-selector-button:hover {
     background: #ddd6fe;
 }
+
+
+/* ---- 下部タブバーから行ける画面(履歴/マーケット/ペット/アリーナ)は、スマホでは戻る矢印を出さない。
+        PC(md以上)には下部タブバーが無いので、矢印を残す ---- */
+.mce-back--tabpage {
+    display: none;
+}
+@media (min-width: 768px) {
+    .mce-back--tabpage {
+        display: inline-flex;
+    }
+}
+
+/* ---- スマホ: 下にスクロールするとヘッダーが引っ込み、上に戻すと出てくる(一覧を広く見るため) ---- */
+.mce-header {
+    transition: transform .25s ease;
+}
+@media (max-width: 767.98px) {
+    .mce-header.is-hidden {
+        transform: translateY(-100%);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .mce-header {
+        transition: none;
+    }
+}

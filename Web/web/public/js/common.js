@@ -162,3 +162,33 @@ document.addEventListener('DOMContentLoaded', async () => {
         else window.location.href = fallback;
     });
 })();
+
+// スクロール方向に応じてヘッダーを出し入れする(見た目はCSS側の .is-hidden。スマホ幅のときだけ効く)。
+//  - 一番上付近、または上にスクロールしているときは表示
+//  - 一定量下にスクロールしたら隠す
+//  - ヘッダー内の入力欄にフォーカスがあるときは隠さない
+(function () {
+    const header = document.querySelector('.mce-header');
+    if (!header) return;
+    let lastY = window.scrollY;
+    let ticking = false;
+    const THRESHOLD = 8;       // これ未満の動きは無視(細かい揺れでチラつかないように)
+    const REVEAL_ZONE = 64;    // ページ上端からこの範囲では常に表示
+    const update = () => {
+        ticking = false;
+        const y = window.scrollY;
+        const delta = y - lastY;
+        if (y <= REVEAL_ZONE || delta < -THRESHOLD) {
+            header.classList.remove('is-hidden');
+        } else if (delta > THRESHOLD && !header.contains(document.activeElement)) {
+            header.classList.add('is-hidden');
+        }
+        if (Math.abs(delta) > THRESHOLD) lastY = y;
+    };
+    window.addEventListener('scroll', () => {
+        if (!ticking) {
+            ticking = true;
+            window.requestAnimationFrame(update);
+        }
+    }, { passive: true });
+})();
