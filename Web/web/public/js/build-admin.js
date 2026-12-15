@@ -62,7 +62,7 @@ function renderRanking(query) {
                     <span class="text-[10px] text-gray-400">設置 ${window.mce.formatYen(row.blocks_placed)} ・ 破壊 ${window.mce.formatYen(row.blocks_broken)}</span>
                 </div>
             </div>
-            <span class="text-base font-black text-red-600">${window.mce.formatYen(row.score)}</span>
+            <span class="text-base font-black text-brand-700">${window.mce.formatYen(row.score)}</span>
         `;
         listEl.appendChild(card);
     });

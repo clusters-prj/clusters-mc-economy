@@ -88,6 +88,9 @@ window.mce = {
     renderBottomNav() {
         const hiddenOn = ['/login', '/reset-password'];
         if (hiddenOn.includes(window.location.pathname)) return;
+        // 管理画面は専用のナビ(admin-nav.js)を持つので、一般向けのタブバーは出さない
+        const here = window.location.pathname;
+        if (here.startsWith('/admin') || here.endsWith('-admin')) return;
 
         const items = [
             { href: '/main', icon: 'home', label: 'ホーム' },

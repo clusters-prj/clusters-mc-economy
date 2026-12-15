@@ -5,18 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>MCペイ | 建築量集計</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <style>
-        .paypay-gradient { background: linear-gradient(135deg, #ff0033 0%, #ff3366 100%); }
-    </style>
+    <script src="/js/theme.js"></script>
+    <link rel="stylesheet" href="/css/style.css">
 </head>
 <body class="bg-gray-100 min-h-screen flex flex-col justify-between font-sans">
-    <header class="bg-white shadow-sm">
-        <div class="max-w-md mx-auto px-4 py-3 flex justify-between items-center gap-2">
+    <header class="mce-header">
+        <div class="mce-header__inner">
             <div class="flex items-center gap-2">
-                <button id="backBtn" class="text-gray-500 hover:text-gray-700 text-lg leading-none">←</button>
-                <h1 class="text-lg font-bold text-red-600 tracking-wider">建築量集計</h1>
+                <button id="backBtn" class="mce-back" aria-label="戻る">←</button>
+                <h1 class="mce-logo">建築量集計</h1>
             </div>
-            <button id="logoutBtn" class="text-sm text-gray-500 hover:text-red-600 font-medium">ログアウト</button>
+            <button id="logoutBtn" class="mce-navbtn">ログアウト</button>
         </div>
     </header>
 
@@ -43,7 +42,7 @@
                     <label class="block text-xs font-bold text-gray-500 mb-1">終了日時</label>
                     <input id="fEnd" type="datetime-local" class="w-full border rounded-xl px-3 py-2 text-sm">
                 </div>
-                <button id="runBtn" class="w-full paypay-gradient text-white font-bold py-3 rounded-xl shadow-sm">集計する</button>
+                <button id="runBtn" class="w-full mce-btn-primary py-3">集計する</button>
             </section>
 
             <section id="resultSection" class="hidden space-y-2">
@@ -66,7 +65,7 @@
 
     <footer class="text-center py-4 text-xs text-gray-400">
         &copy; 2026 Clusters MC Economy / clusters-prj.com<br>
-        また、表示される通貨は仮想のものであり、現実での取引に使用できるものではありません。
+        表示される通貨は仮想のものであり、現実での取引に使用できるものではありません。
     </footer>
 
     <script src="/js/common.js"></script>

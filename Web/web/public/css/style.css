@@ -335,3 +335,24 @@ button:disabled {
         animation-duration: .01ms !important;
     }
 }
+
+
+/* ファイル選択: ブラウザ標準の灰色ボタンをテーマに合わせる */
+input[type="file"] {
+    font-size: 0.75rem;
+    color: #6b7280;
+    max-width: 100%;
+}
+input[type="file"]::file-selector-button {
+    margin-right: 0.75rem;
+    padding: 0.5rem 0.9rem;
+    border: 0;
+    border-radius: 0.75rem;
+    background: #ede9fe;
+    color: #5b21b6;
+    font-weight: 700;
+    cursor: pointer;
+}
+input[type="file"]::file-selector-button:hover {
+    background: #ddd6fe;
+}

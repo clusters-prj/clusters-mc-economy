@@ -10,13 +10,13 @@
     const main = document.querySelector('main');
     if (!main) return;
     const nav = document.createElement('nav');
-    nav.className = 'flex flex-wrap gap-2 text-xs font-bold';
+    nav.className = 'flex flex-nowrap gap-2 text-xs font-bold overflow-x-auto whitespace-nowrap -mx-4 px-4 pb-1';
     nav.setAttribute('aria-label', '管理メニュー');
     const here = window.location.pathname.replace(/\/+$/, '') || '/';
     nav.innerHTML = items.map((it) => {
         const active = it.href === here;
         const cls = active ? 'bg-gray-800 text-white' : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-50';
-        return `<a href="${it.href}" class="px-3 py-1.5 rounded-full ${cls}"${active ? ' aria-current="page"' : ''}>${it.label}</a>`;
+        return `<a href="${it.href}" class="px-3 py-1.5 rounded-full shrink-0 ${cls}"${active ? ' aria-current="page"' : ''}>${it.label}</a>`;
     }).join('');
     main.insertBefore(nav, main.firstChild);
 })();
