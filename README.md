@@ -13,7 +13,7 @@ Minecraft サーバー向けの経済システム一式（Web ダッシュボー
 
 ## Docker で起動(DB 付き・いちばん簡単)
 
-Web ダッシュボードと MariaDB を一度に起動する。Node や MariaDB を自分で入れる必要はない。
+Web ダッシュボードと MariaDB を一度に起動する。Node や MariaDB を自分で入れる必要はない。**コマンドは必ずリポジトリのルート(`docker-compose.yml` があるフォルダ)で実行する**(`Web/web` の `.env` は Docker を使わない起動用で、別のファイル)。
 
 ```bash
 cp .env.example .env
