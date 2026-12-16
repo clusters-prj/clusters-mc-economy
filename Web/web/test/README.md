@@ -3,6 +3,7 @@
 | 何を | どこ | 実行 |
 |---|---|---|
 | 管理API(政府の概要・台帳・CSV・入金/出金/給付・**一括給付**・建築ポイントの付与実績) | `test/government.test.js`, `test/bulk-government.test.js` | `npm test` |
+| **ショップの閲覧**(自分のぶんだけ見える・全体は管理者だけ・ショップ販売だけを数える) | `test/shops.test.js` | `npm test` |
 | 実際に `server.js` を起動した、Liquid Glass 版の切り替え・ルーティング・`?classic=` | `test/glass-switch.test.js` | `npm test` |
 | Liquid Glass 版の画面(API は仮データ。スマホ幅・PC幅) | `frontend/test/suites/*.cjs` | `cd frontend && npm run build && npm run test:ui [スイート名の一部]` |
 | 実サーバー + 本物のDB + 実ブラウザの通し(ログイン→送金→出品→購入→証明書→政府→一括給付…) | `frontend/test/real-flow.cjs` | `cd frontend && npm run build && npm run test:e2e` |

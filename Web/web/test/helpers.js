@@ -34,6 +34,8 @@ function javaDdl() {
 const WEB_DDL = [
     `CREATE TABLE web_users (id INT AUTO_INCREMENT PRIMARY KEY, email VARCHAR(255) NOT NULL UNIQUE, password_hash VARCHAR(255) NOT NULL,
         discord_id VARCHAR(64) DEFAULT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`,
+    `CREATE TABLE account_links (web_user_id INT NOT NULL, minecraft_uuid VARCHAR(36) NOT NULL, PRIMARY KEY (web_user_id, minecraft_uuid),
+        FOREIGN KEY (web_user_id) REFERENCES web_users(id) ON DELETE CASCADE)`,
     `CREATE TABLE corporate_accounts (minecraft_uuid VARCHAR(36) PRIMARY KEY, owner_web_user_id INT NOT NULL, name VARCHAR(100) NOT NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, deleted_at TIMESTAMP NULL DEFAULT NULL)`,
 ];

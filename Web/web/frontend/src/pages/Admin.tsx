@@ -8,6 +8,7 @@ import { AdminShell } from '@/ui/Shell'
 
 const MENU = [
   { to: '/admin/government', title: '政府', desc: '残高・収支グラフ・台帳・入出金と給付' },
+  { to: '/admin/shops', title: 'ショップ', desc: '全ショップ・売上・在庫・全体の統計' },
   { to: '/arena-admin', title: 'アリーナ', desc: '対戦イベントの作成・キャンセル' },
   { to: '/build-admin', title: '建築量集計', desc: 'CoreProtect の建築量を照会・付与実績' },
   { to: '/tool-admin', title: 'ツールカタログ', desc: '便利アイテムの一覧・登録' },

@@ -16,7 +16,7 @@ const H = { 'X-Forwarded-Proto': 'https' }; // 本番はプロキシ(HTTPS)の�
 
 // server.js の GLASS_PAGES と同じ(増やしたら両方に足す)
 const PAGES = ['/main', '/login', '/reset-password', '/history', '/settings', '/marketplace', '/marketplace-item', '/marketplace-sell', '/my-collection',
-    '/marketplace-certificate', '/marketplace-verify', '/pet-shop', '/arena', '/admin', '/admin/government', '/admin/settings', '/arena-admin', '/build-admin', '/tool-admin'];
+    '/marketplace-certificate', '/marketplace-verify', '/pet-shop', '/arena', '/shops', '/admin', '/admin/government', '/admin/shops', '/admin/settings', '/arena-admin', '/build-admin', '/tool-admin'];
 
 describe('Liquid Glass 版の切り替え(実サーバー)', () => {
     let proc, pool, stubbed = false, admin, user;

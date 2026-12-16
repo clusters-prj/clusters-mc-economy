@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MCペイ | ショップ</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="/js/theme.js"></script>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body class="bg-gray-100 min-h-screen flex flex-col justify-between font-sans">
+    <header class="mce-header">
+        <div class="mce-header__inner">
+            <div class="flex items-center gap-2">
+                <button id="backBtn" class="mce-back" data-back="/main" aria-label="戻る">←</button>
+                <h1 class="mce-logo" id="pageTitle">ショップ</h1>
+            </div>
+            <button id="logoutBtn" class="mce-navbtn">ログアウト</button>
+        </div>
+    </header>
+
+    <main class="max-w-md md:max-w-5xl w-full mx-auto px-4 py-6 flex-grow space-y-6">
+        <div id="forbidden" class="hidden bg-white rounded-2xl shadow-sm p-8 text-center text-gray-400 text-sm">管理者権限がありません</div>
+
+        <div id="content" class="space-y-6">
+            <div class="flex items-center justify-between gap-3">
+                <div id="daysTabs" class="flex gap-1 text-xs font-bold">
+                    <button data-days="7" class="dayTab px-3 py-1 rounded-full bg-gray-100 text-gray-500">7日</button>
+                    <button data-days="30" class="dayTab px-3 py-1 rounded-full bg-gray-800 text-white">30日</button>
+                    <button data-days="90" class="dayTab px-3 py-1 rounded-full bg-gray-100 text-gray-500">90日</button>
+                </div>
+                <a id="scopeLink" href="/admin/shops" class="hidden text-xs font-bold text-brand-700 hover:underline">全体を見る（政府）</a>
+            </div>
+            <p id="loading" class="text-center text-xs text-gray-400 py-4">読み込み中...</p>
+            <div id="empty" class="hidden bg-white rounded-2xl shadow-sm p-8 text-center text-gray-400 text-sm">ショップがありません。ゲーム内でショップ（NPC）を作ると、ここに出ます。</div>
+
+            <div id="stats" class="hidden grid grid-cols-2 md:grid-cols-6 gap-3"></div>
+
+            <div id="panels" class="hidden md:grid md:grid-cols-2 md:gap-6 md:items-start space-y-6 md:space-y-0">
+                <section class="bg-white rounded-2xl shadow-sm p-4 space-y-3">
+                    <h2 class="text-sm font-bold text-gray-500">売上の推移</h2>
+                    <div class="flex gap-3 text-[11px] text-gray-500"><span><span class="inline-block w-2 h-2 rounded-sm bg-violet-400 mr-1"></span>売上</span><span><span class="inline-block w-2 h-2 rounded-sm bg-emerald-500 mr-1"></span>手取り</span></div>
+                    <div id="chart"></div>
+                    <h3 class="text-xs font-bold text-gray-500 pt-2">売れ筋アイテム</h3>
+                    <div id="topItems" class="space-y-2"></div>
+                    <div id="serversBox" class="hidden"><h3 class="text-xs font-bold text-gray-500 pt-2">サーバー別</h3><ul id="serverList" class="divide-y text-xs"></ul></div>
+                </section>
+                <section class="bg-white rounded-2xl shadow-sm p-4 space-y-3">
+                    <h2 id="sideTitle" class="text-sm font-bold text-gray-500">直近の販売</h2>
+                    <div id="sideList"></div>
+                </section>
+            </div>
+
+            <section id="shopSection" class="hidden bg-white rounded-2xl shadow-sm p-4 space-y-3">
+                <div class="flex justify-between items-center">
+                    <h2 class="text-sm font-bold text-gray-500">ショップ一覧</h2>
+                    <a id="csvLink" href="#" class="hidden text-xs font-bold text-brand-700 hover:underline">CSVでダウンロード</a>
+                </div>
+                <form id="filter" class="hidden grid grid-cols-2 md:grid-cols-5 gap-2 text-xs">
+                    <input id="fQ" type="search" placeholder="オーナー・アイテム・UUID" class="col-span-2 md:col-span-1 border rounded-xl px-2 py-2">
+                    <select id="fServer" class="border rounded-xl px-2 py-2" aria-label="サーバー"><option value="">全サーバー</option></select>
+                    <select id="fStock" class="border rounded-xl px-2 py-2" aria-label="在庫"><option value="">在庫すべて</option><option value="out">在庫なしのみ</option></select>
+                    <select id="fSort" class="border rounded-xl px-2 py-2" aria-label="並べ替え">
+                        <option value="revenue">売上が多い順</option><option value="sales">販売回数順</option><option value="stock">在庫が少ない順</option>
+                        <option value="price">価格が高い順</option><option value="item">アイテム順</option><option value="owner">オーナー順</option>
+                    </select>
+                    <div class="flex gap-2"><button class="flex-1 mce-btn-primary py-2" type="submit">絞り込む</button><button id="fReset" class="px-3 py-2 rounded-xl border text-gray-500" type="button">解除</button></div>
+                </form>
+                <p id="listSummary" class="text-xs text-gray-500"></p>
+                <ul id="shopList" class="grid md:grid-cols-2 gap-3 text-xs"></ul>
+                <div id="pager" class="hidden flex justify-between items-center pt-1 text-xs">
+                    <button id="prevPage" class="px-3 py-2 rounded-xl border text-gray-600 disabled:opacity-40">← 前へ</button>
+                    <span id="pageInfo" class="text-gray-400"></span>
+                    <button id="nextPage" class="px-3 py-2 rounded-xl border text-gray-600 disabled:opacity-40">次へ →</button>
+                </div>
+                <p class="text-[11px] text-gray-400 leading-relaxed">ショップごとの売上は、オーナー・アイテム・サーバーが同じ販売をまとめて数えています（同じアイテムの店を同じサーバーに複数持っていると、同じ数字になります）。上の合計は重複せずに数えています。</p>
+            </section>
+        </div>
+    </main>
+
+    <footer class="mce-footer">
+        <div class="mce-footer__links">
+            <a data-community-link href="#" target="_blank" rel="noopener" hidden></a>
+            <span data-community-sep class="mce-footer__sep" hidden>|</span>
+            <a href="https://discord.gg/UXpPWxyq2" target="_blank" rel="noopener">Discord</a>
+        </div>
+        &copy; 2026 Clusters MC Economy / clusters-prj.com<br>
+        表示される通貨は仮想のものであり、現実での取引に使用できるものではありません。
+    </footer>
+
+    <script src="/js/common.js"></script>
+    <script src="/js/admin-nav.js"></script>
+    <script src="/js/admin-nav.js"></script>
+    <script src="/js/shops.js"></script>
+</body>
+</html>

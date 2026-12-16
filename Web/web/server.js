@@ -123,8 +123,8 @@ const GLASS_DIR = path.join(__dirname, 'glass-dist');
 const GLASS_PAGES = [
     '/main', '/login', '/reset-password', '/history', '/settings',
     '/marketplace', '/marketplace-item', '/marketplace-sell', '/my-collection', '/marketplace-certificate', '/marketplace-verify',
-    '/pet-shop', '/arena',
-    '/admin', '/admin/government', '/admin/settings', '/arena-admin', '/build-admin', '/tool-admin',
+    '/pet-shop', '/arena', '/shops',
+    '/admin', '/admin/government', '/admin/shops', '/admin/settings', '/arena-admin', '/build-admin', '/tool-admin',
 ];
 const glassBuilt = () => fs.existsSync(path.join(GLASS_DIR, 'index.html'));
 const glassEnabled = () => settings.get('web.glass_ui') === 'true';
@@ -253,14 +253,7 @@ const certificateCode = (nftId, dateStr) => {
 };
 
 // このWebユーザーが操作できる全口座のUUID一覧（連携済みマイクラアカウント＋自作の法人口座）を返す
-const getOwnedUuids = async (conn, webUserId) => {
-    const rows = await conn.query(`
-        SELECT minecraft_uuid FROM account_links WHERE web_user_id = ?
-        UNION
-        SELECT minecraft_uuid FROM corporate_accounts WHERE owner_web_user_id = ? AND deleted_at IS NULL
-    `, [webUserId, webUserId]);
-    return rows.map(r => r.minecraft_uuid);
-};
+const { getOwnedUuids } = require('./accounts'); // 連携アカウント + 法人口座のUUID
 
 // ログインチェック用ミドルウェア
 const requireAuth = (req, res, next) => {
@@ -851,6 +844,9 @@ app.get('/api-docs', (req, res) => {
 });
 app.get('/admin', (req, res) => {
     sendHtmlWithGTM(path.join(__dirname, 'public', 'admin.html'), res);
+});
+app.get(['/shops', '/admin/shops'], (req, res) => {
+    sendHtmlWithGTM(path.join(__dirname, 'public', 'shops.html'), res); // 同じ従来ページ。JS が URL で「自分のショップ / 全体」を切り替える
 });
 app.get('/admin/government', (req, res) => {
     sendHtmlWithGTM(path.join(__dirname, 'public', 'admin-government.html'), res);
@@ -1683,6 +1679,9 @@ app.get('/api/analytics/shop/:uuid', async (req, res) => {
 // ==========================================
 // 政府(台帳・収支・入出金/給付)と建築ポイント付与実績の管理API
 require('./admin-routes').registerAdminRoutes(app, { pool, requireAuth, requireAdmin, sendServerError, parseAmount, createLimiter, GOV_UUID });
+
+// ショップの閲覧API(オーナー向け: 自分のショップ / 管理者: 全ショップと全体の統計)
+require('./shop-routes').registerShopRoutes(app, { pool, requireAuth, requireAdmin, sendServerError, getOwnedUuids });
 
 // 設定の一覧(定義＋現在値)と保存。保存した値は Minecraft 側の MCEconomy にも最大30秒で反映される。
 app.get('/api/admin/settings', requireAuth, requireAdmin, (req, res) => {

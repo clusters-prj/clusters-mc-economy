@@ -2,6 +2,8 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { registerAdminRoutes } = require('../admin-routes');
+const { registerShopRoutes } = require('../shop-routes');
+const { getOwnedUuids } = require('../accounts');
 const { createPool, GOV } = require('./helpers');
 
 const U1 = '11111111-1111-1111-1111-111111111111';
@@ -19,14 +21,15 @@ const parseAmount = (v) => {
 
 async function start() {
     const pool = createPool();
-    const state = { admin: true };
+    const state = { admin: true, userId: 1 }; // userId: いまログインしているWebユーザー(テストごとに切り替える)
     const app = express();
     app.use(express.json());
+    const requireAuth = (req, res, next) => { req.session = { webUserId: state.userId }; next(); };
+    const requireAdmin = (req, res, next) => (state.admin ? next() : res.status(403).json({ error: '管理者権限が必要です' }));
+    const sendServerError = (res, err) => { console.error('[test server error]', err); res.status(500).json({ error: 'server error' }); };
+    registerShopRoutes(app, { pool, requireAuth, requireAdmin, sendServerError, getOwnedUuids });
     registerAdminRoutes(app, {
-        pool,
-        requireAuth: (req, res, next) => { req.session = { webUserId: 1 }; next(); },
-        requireAdmin: (req, res, next) => (state.admin ? next() : res.status(403).json({ error: '管理者権限が必要です' })),
-        sendServerError: (res, err) => { console.error('[test server error]', err); res.status(500).json({ error: 'server error' }); },
+        pool, requireAuth, requireAdmin, sendServerError,
         parseAmount,
         // 本番と同じ関数でレート制限をかけるが、テストでは上限を大きくする(上限そのものはここでは検証しない)
         createLimiter: (windowMs, limit) => rateLimit({ windowMs, limit: limit * 100, validate: false }),
@@ -54,7 +57,7 @@ async function seed(pool) {
     const c = await pool.getConnection();
     try {
         await c.query('SET FOREIGN_KEY_CHECKS = 0');
-        for (const t of ['mce_balances', 'mce_government_ledger', 'mce_build_rewards', 'web_users', 'corporate_accounts']) await c.query(`TRUNCATE TABLE ${t}`);
+        for (const t of ['mce_balances', 'mce_government_ledger', 'mce_build_rewards', 'mce_shops', 'mce_transactions', 'account_links', 'web_users', 'corporate_accounts']) await c.query(`TRUNCATE TABLE ${t}`);
         await c.query('SET FOREIGN_KEY_CHECKS = 1');
         await c.query("INSERT INTO web_users (email, password_hash) VALUES ('admin@example.com', 'x')");
         await c.query(

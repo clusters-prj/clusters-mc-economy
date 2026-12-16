@@ -16,6 +16,7 @@ const TABS = [
 const ADMIN_TABS = [
   { value: '/admin', label: '管理トップ' },
   { value: '/admin/government', label: '政府' },
+  { value: '/admin/shops', label: 'ショップ' },
   { value: '/arena-admin', label: 'アリーナ' },
   { value: '/build-admin', label: '建築量集計' },
   { value: '/tool-admin', label: 'ツール' },

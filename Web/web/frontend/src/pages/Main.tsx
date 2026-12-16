@@ -5,6 +5,7 @@ import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { api, yen, type Account } from '@/lib/api'
 import { useDialogs } from '@/lib/dialogs'
+import { Link } from '@/lib/router'
 import { useSession } from '@/lib/session'
 import { Btn, Card, Heading, Muted, Notice } from '@/ui/ui'
 import { Field } from '@/ui/ui'
@@ -63,6 +64,16 @@ export default function Main() {
               </ul>
             </Card>
           )}
+
+          <Link to="/shops" className="block text-white">
+            <Card className="flex items-center justify-between !p-4 transition hover:-translate-y-0.5">
+              <span>
+                <b className="text-sm">マイショップ</b>
+                <span className="block text-xs text-white/50">ショップの在庫・売上・売れ筋を見る</span>
+              </span>
+              <span className="text-xl text-white/60" aria-hidden="true">›</span>
+            </Card>
+          </Link>
 
           {linked.length === 0 && <LinkCard onLinked={reload} />}
         </div>

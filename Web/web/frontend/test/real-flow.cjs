@@ -40,6 +40,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         proc.on('exit', (c) => reject(new Error(`server.js が終了しました(${c}):\n${log}`)));
     });
     await db.query('INSERT IGNORE INTO account_links (web_user_id, minecraft_uuid) VALUES (1, ?), (2, ?)', [U1, U2]);
+    // ショップ(ゲーム内で作られるもの)と、ショップ販売の記録。ほかの取引(送金・マーケット購入など)は、このあと画面操作で作られる
+    await db.query("INSERT INTO mce_shops (npc_uuid, server_id, owner_uuid, item_material, price, stock) VALUES ('a0000000-0000-0000-0000-000000000001', 'mc1', ?, 'DIAMOND', 100, 5), ('a0000000-0000-0000-0000-000000000002', 'mc2', ?, 'IRON_INGOT', 10, 0), ('a0000000-0000-0000-0000-000000000003', 'mc1', ?, 'EMERALD', 50, 10)", [U1, U1, U2]);
+    await db.query("INSERT INTO mce_transactions (timestamp, server_id, buyer_uuid, owner_uuid, item_id, amount, price_total, tax_amount, net_profit) VALUES (NOW(), 'mc1', ?, ?, 'DIAMOND', 2, 200, 20, 180), (NOW(), 'mc1', ?, ?, 'EMERALD', 4, 200, 20, 180)", [U2, U1, U1, U2]);
     await db.query("INSERT INTO mce_government_ledger (timestamp, type, amount, description) VALUES (NOW(), 'TAX_IN', 120, 'DIAMOND x1 from Taro_MC'), (NOW(), 'BUILD_REWARD', 900, 'To: Taro_MC - 建築ボーナス')");
     await db.query("INSERT INTO mce_build_rewards (server_id, period_start, period_end, minecraft_uuid, player_name, blocks_placed, blocks_broken, score, points_granted) VALUES ('mc1', DATE_SUB(NOW(), INTERVAL 3 HOUR), NOW(), ?, 'Taro_MC', 300, 20, 280, 280)", [U1]);
     const bal = async (u) => BigInt((await db.query('SELECT balance FROM mce_balances WHERE uuid = ?', [u]))[0].balance);
@@ -125,6 +128,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         await pg.click('button:has-text("ログアウト")'); await pg.waitForURL('**/login'); await pg.waitForTimeout(500);
         await loginUI('user@example.com');
         ok(!/(^|\n)管理(\n|$)/.test((await text()).split('\n').slice(0, 12).join('\n')), '一般ユーザーのヘッダーに「管理」は出ない');
+        // ショップ(一般ユーザー=Hanako): 自分の店だけ。他人の店・ショップ以外の取引(送金100円など)は数えない
+        await pg.goto(BASE + '/shops', { waitUntil: 'networkidle' }); await pg.waitForTimeout(1000);
+        t = await text(); ok(t.includes('EMERALD') && !t.includes('DIAMOND') && !t.includes('IRON_INGOT'), 'ショップ: 自分の店だけが見える(他人の店は出ない)');
+        const mineU = await pg.evaluate(() => fetch('/api/shops/mine?days=30').then((r) => r.json()));
+        ok(mineU.shops.length === 1 && mineU.summary.revenue === '200' && mineU.summary.sales === 1, 'ショップ: 売上はショップ販売だけ(送金100円は数えない): ' + mineU.summary.revenue);
+        await pg.goto(BASE + '/admin/shops', { waitUntil: 'networkidle' }); await pg.waitForTimeout(800);
+        ok((await text()).includes('管理者権限がありません'), 'ショップ(全体)は一般ユーザーには見せない');
+        ok((await pg.evaluate(() => fetch('/api/admin/shops').then((r) => r.status))) === 403, 'ショップ(全体)のAPIは一般ユーザーに403');
         await pg.goto(BASE + '/marketplace', { waitUntil: 'networkidle' }); await pg.waitForTimeout(700);
         await pg.click('text=テスト画像'); await pg.waitForTimeout(900);
         await pg.click('button:has-text("購入する")'); await pg.waitForTimeout(400);
@@ -157,6 +168,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         const led = await db.query("SELECT description FROM mce_government_ledger WHERE type = 'FUND_ADD'");
         ok(led.length === 1 && led[0].description.includes('[Web: admin@example.com]'), '台帳に実行者が残る');
 
+        // ショップ(管理者=Taro): 自分の店(法人口座を含む)。マーケットの売上500円・送金は数えない
+        await pg.goto(BASE + '/shops', { waitUntil: 'networkidle' }); await pg.waitForTimeout(1000);
+        t = await text(); ok(t.includes('DIAMOND') && t.includes('IRON_INGOT') && !t.includes('EMERALD') && t.includes('全体を見る（政府）'), 'ショップ(管理者): 自分の店だけ + 全体への入口');
+        const mineA = await pg.evaluate(() => fetch('/api/shops/mine?days=30').then((r) => r.json()));
+        ok(mineA.shops.length === 2 && mineA.summary.revenue === '200', 'ショップ(管理者): 売上はショップ販売だけ(マーケット売上500円・送金は除く): ' + mineA.summary.revenue);
+        await pg.goto(BASE + '/admin/shops', { waitUntil: 'networkidle' }); await pg.waitForTimeout(1200);
+        t = await text(); ok(t.includes('3 店') && t.includes('EMERALD') && t.includes('DIAMOND') && t.includes('売上の多いオーナー'), 'ショップ(全体): 全員の店と全体の統計');
+        const stA = await pg.evaluate(() => fetch('/api/admin/shops/stats?days=30').then((r) => r.json()));
+        ok(stA.summary.revenue === '400' && stA.summary.tax === '40' && stA.out_of_stock === 1, 'ショップ(全体): 売上400円・税40円・在庫なし1店(ショップ販売だけ)');
+
+        await pg.goto(BASE + '/admin/government', { waitUntil: 'networkidle' }); await pg.waitForTimeout(1200); // 政府ページに戻る
         // 8) 一括給付(ガラス版)
         const sec = pg.locator('h2:has-text("一括給付")').locator('xpath=ancestor::*[contains(@class,"p-5")][1]');
         const list = async (rows, reason = '一括テスト') => { await pg.locator('textarea').fill(rows); await pg.locator('input[maxlength="100"]').nth(1).fill(reason); await pg.click('button:has-text("下見する")'); await pg.waitForSelector('[data-testid="bulk-preview"]', { timeout: 15000 }); };
@@ -205,6 +227,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         }
         await pg.goto(BASE + '/history?classic=1', { waitUntil: 'networkidle' }); ok((await pg.locator('#root').count()) === 0, '?classic=1 で従来表示(Cookie で保たれる)');
         await pg.goto(BASE + '/history?classic=0', { waitUntil: 'networkidle' }); await pg.waitForTimeout(500); ok((await pg.locator('#root').count()) === 1, '?classic=0 でガラス版に戻る');
+        await pg.goto(BASE + '/shops?classic=1', { waitUntil: 'networkidle' }); await pg.waitForTimeout(1000);
+        t = await text(); ok((await pg.locator('#root').count()) === 0 && t.includes('DIAMOND') && t.includes('売れ筋アイテム'), '従来版: ショップ(自分)');
+        await pg.goto(BASE + '/admin/shops?classic=1', { waitUntil: 'networkidle' }); await pg.waitForTimeout(1200);
+        t = await text(); ok(t.includes('EMERALD') && t.includes('売上の多いオーナー') && t.includes('3 店'), '従来版: ショップ(全体)');
+        await pg.goto(BASE + '/shops?classic=0', { waitUntil: 'networkidle' }); await pg.waitForTimeout(500);
         ok((await (await fetch(BASE + '/marketplace-preview', { headers: H })).text()).includes('three'), '設計図プレビューは従来ページのまま');
         ok(errs.length === 0, 'ブラウザのエラーなし ' + errs.slice(0, 3).join(' || '));
     } catch (e) {

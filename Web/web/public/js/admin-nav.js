@@ -3,11 +3,14 @@
     const items = [
         { href: '/admin', label: '管理トップ' },
         { href: '/admin/government', label: '政府' },
+        { href: '/admin/shops', label: 'ショップ' },
         { href: '/arena-admin', label: 'アリーナ' },
         { href: '/build-admin', label: '建築量集計' },
         { href: '/tool-admin', label: 'ツール' },
         { href: '/admin/settings', label: '設定' }
     ];
+    // 管理画面(/admin 配下・*-admin)でだけ出す。ショップ画面は /shops と /admin/shops で同じページを使うため、ここで判定する
+    if (!window.location.pathname.startsWith('/admin') && !window.location.pathname.endsWith('-admin')) return;
     const main = document.querySelector('main');
     if (!main) return;
     const nav = document.createElement('nav');
