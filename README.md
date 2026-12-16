@@ -23,6 +23,7 @@ docker compose up -d --build
 
 → http://localhost:3200 (Liquid Glass 版フロントもイメージ内でビルドされる)
 
+- テーブルは Web の起動時に自動で作られる(Minecraft 側の残高・ショップなどのテーブルも)。Paper サーバーのプラグインより先に Web だけを起動しても動くが、残高などのデータは、プラグインが動くまで空のまま。
 - `.env` の `DB_PASSWORD` / `DB_ROOT_PASSWORD` は必ず変える。`ADMIN_EMAILS` に管理者のメールアドレス、`SMTP_*` にメール送信設定を書く。
 - DB のデータ・セッション・マーケットプレイスのアップロードは Docker ボリューム(`db-data` など)に残る。`docker compose down` では消えない(`-v` を付けると消える)。
 - Minecraft サーバー(プラグイン)から同じ DB に繋ぐときは、`.env` の `DB_PUBLISH=0.0.0.0:3306` にして、プラグイン側の `config.yml` の `database.url` を `jdbc:mariadb://<このPCのIP>:3306/mceconomy` にする(ファイアウォールで信頼できるIPだけに制限すること)。

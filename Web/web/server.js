@@ -19,6 +19,7 @@ const multer = require('multer');
 const imageSize = require('image-size');
 const pool = require('./db'); // この中で process.env が正常に使える
 const settings = require('./settings'); // 共有DBの設定(mce_settings)
+const { JAVA_TABLES } = require('./java-schema'); // Minecraft側が作る共有テーブルの定義
 
 // BigIntをJSONで出力できるようにシリアライズ方法を定義
 BigInt.prototype.toJSON = function() {
@@ -511,7 +512,13 @@ async function initDatabase() {
     let conn;
     try {
         conn = await pool.getConnection();
-        
+
+        // Minecraft 側(Paper プラグイン)が作る共有テーブル。プラグインより先にWebだけを起動しても動くように、同じ定義で作る(無ければ)。
+        // 既にあれば何も変わらない。定義は java-schema.js(Java側と一致することをテストで確認)
+        for (const sql of JAVA_TABLES) await conn.query(sql);
+        // 政府の口座(Webの政府画面・税の入金先)。プラグインは必要になったときに作るので、Web側でも用意しておく
+        await conn.query("INSERT IGNORE INTO mce_balances (uuid, player_name, balance) VALUES (?, 'GOVERNMENT', 0)", [GOV_UUID]);
+
         await conn.query(`
             CREATE TABLE IF NOT EXISTS web_users (
                 id INT AUTO_INCREMENT PRIMARY KEY,

@@ -56,6 +56,17 @@ async function resetDatabase() {
     }
 }
 
+/** DBを空(テーブルなし)で作り直す。「Webだけを先に起動した」状態を作るため */
+async function emptyDatabase() {
+    const admin = await mariadb.createConnection({ host: cfg.host, port: cfg.port, user: cfg.user, password: cfg.password });
+    try {
+        await admin.query(`DROP DATABASE IF EXISTS \`${cfg.database}\``);
+        await admin.query(`CREATE DATABASE \`${cfg.database}\` CHARACTER SET utf8mb4`);
+    } finally {
+        await admin.end();
+    }
+}
+
 function createPool() {
     return mariadb.createPool({ ...cfg, connectionLimit: 12, acquireTimeout: 10000 });
 }
@@ -73,4 +84,4 @@ function serverEnv(extra = {}) {
 // server.js と同じ前提: BIGINT を JSON に出せるようにする
 BigInt.prototype.toJSON = function () { return this.toString(); };
 
-module.exports = { cfg, GOV, resetDatabase, createPool, serverEnv, javaDdl };
+module.exports = { cfg, GOV, resetDatabase, emptyDatabase, createPool, serverEnv, javaDdl };
