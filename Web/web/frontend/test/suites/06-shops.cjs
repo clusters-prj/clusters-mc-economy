@@ -54,7 +54,7 @@ module.exports = {
         },
         {
             name: '自分のショップ: 口座が複数あるときは店主名が出る',
-            path: '/shops', api: { '/api/shops/mine': () => mine({ accounts: [{ uuid: 'u1', name: 'Taro_MC' }, { uuid: 'c1', name: '株式会社ツクヨミ' }] }) },
+            path: '/shops', api: { '/api/shops/mine': () => mine({ accounts: [{ uuid: 'u1', name: 'Taro_MC' }, { uuid: 'c1', name: '株式会社サンプル' }] }) },
             expect: ['店主: Taro_MC'],
         },
         {

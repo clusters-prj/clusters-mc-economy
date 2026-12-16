@@ -31,19 +31,21 @@ function Footer() {
   const { site } = useSession()
   return (
     <footer className="relative z-10 pb-28 pt-6 text-center text-xs text-white/50 md:pb-24">
-      <div className="mb-2 flex items-center justify-center gap-3 font-bold text-white/70">
-        {site.communityUrl && (
-          <>
+      {(site.communityUrl || site.discordUrl) && (
+        <div className="mb-2 flex items-center justify-center gap-3 font-bold text-white/70">
+          {site.communityUrl && (
             <a href={site.communityUrl} target="_blank" rel="noopener" className="hover:underline">
               {site.communityName}
             </a>
-            <span className="text-white/30">|</span>
-          </>
-        )}
-        <a href="https://discord.gg/UXpPWxyq2" target="_blank" rel="noopener" className="hover:underline">
-          Discord
-        </a>
-      </div>
+          )}
+          {site.communityUrl && site.discordUrl && <span className="text-white/30">|</span>}
+          {site.discordUrl && (
+            <a href={site.discordUrl} target="_blank" rel="noopener" className="hover:underline">
+              Discord
+            </a>
+          )}
+        </div>
+      )}
       <p>&copy; 2026 Clusters MC Economy / clusters-prj.com</p>
       <p>表示される通貨は仮想のものであり、現実での取引に使用できるものではありません。</p>
       <p className="mt-2">

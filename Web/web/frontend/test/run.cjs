@@ -31,7 +31,7 @@ const now = Date.now();
 const me = {
     id: 1, email: 'taro@example.com', is_admin: true,
     accounts: [{ uuid: 'u1', player_name: 'Taro_MC', type: 'Java', balance: 128400 }, { uuid: 'u2', player_name: '.TaroBE', type: 'Bedrock', balance: 2500 }],
-    corporate_accounts: [{ uuid: 'c1', player_name: '株式会社ツクヨミ', pay_name: 'corp_tsukuyomi', type: 'Corporate', balance: 980000 }],
+    corporate_accounts: [{ uuid: 'c1', player_name: '株式会社サンプル', pay_name: 'corp_sample', type: 'Corporate', balance: 980000 }],
 };
 const tx = Array.from({ length: 8 }, (_, i) => ({
     id: i + 1, type: ['transfer', 'shop', 'build_reward'][i % 3], direction: i % 2 ? 'in' : 'out', counterpart_name: 'Player' + i,
@@ -39,7 +39,7 @@ const tx = Array.from({ length: 8 }, (_, i) => ({
 }));
 const defaults = {
     '/api/user/me': () => me,
-    '/api/site-config': () => ({ currencyName: '円', communityUrl: 'https://example.com', communityName: 'コミュニティ' }),
+    '/api/site-config': () => ({ currencyName: '円', communityUrl: 'https://example.com', communityName: 'コミュニティ', discordUrl: 'https://discord.example.com/invite/test' }),
     '/api/wallet/history': () => ({ transactions: tx, has_more: true }),
 };
 

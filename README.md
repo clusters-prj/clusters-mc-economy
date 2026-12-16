@@ -1,6 +1,6 @@
 # Clusters MC Economy
 
-MinecraftKaguya から切り出した経済システム一式。
+Minecraft サーバー向けの経済システム一式（Web ダッシュボード・マーケットプレイス・外部 API・Paper プラグイン）。
 
 | ディレクトリ | 内容 |
 |---|---|

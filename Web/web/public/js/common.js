@@ -154,13 +154,14 @@ window.mce = {
 
 window.mce.renderBottomNav();
 
-// サイト設定(COMMUNITY_SITE_URL / COMMUNITY_SITE_NAME / CURRENCY_NAME)をサーバーから取得して画面へ反映する
-//  - フッターのコミュニティサイトリンクは URL 設定があるときだけ表示
+// サイト設定(管理画面の設定 web.community_* / web.discord_url / currency.name)をサーバーから取得して画面へ反映する
+//  - フッターのコミュニティサイト・Discord のリンクは、URL が設定されているときだけ表示
 //  - [data-currency-name] の中身を通貨単位に差し替え
 document.addEventListener('DOMContentLoaded', async () => {
     const link = document.querySelector('[data-community-link]');
+    const discord = document.querySelector('[data-discord-link]');
     const currencyEls = document.querySelectorAll('[data-currency-name]');
-    if (!link && currencyEls.length === 0) return;
+    if (!link && !discord && currencyEls.length === 0) return;
     try {
         const res = await fetch('/api/site-config');
         if (!res.ok) return;
@@ -170,9 +171,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             link.href = cfg.communityUrl;
             link.textContent = cfg.communityName || 'コミュニティサイト';
             link.hidden = false;
-            const sep = document.querySelector('[data-community-sep]');
-            if (sep) sep.hidden = false;
         }
+        if (discord && cfg.discordUrl) {
+            discord.href = cfg.discordUrl;
+            discord.hidden = false;
+        }
+        // 区切りの「|」は、リンクが2つとも出るときだけ
+        const sep = document.querySelector('[data-community-sep]');
+        if (sep) sep.hidden = !(link && cfg.communityUrl && discord && cfg.discordUrl);
     } catch (_) {
         // 取得できなければ既定の表示のまま
     }

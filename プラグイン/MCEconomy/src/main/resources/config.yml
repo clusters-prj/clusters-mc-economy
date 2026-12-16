@@ -14,7 +14,7 @@ config-version: 1
 # Database settings
 database:
   # Connection URL
-  url: "jdbc:mariadb://10.2.1.27:3306/mceconomy?characterEncoding=utf8mb4&serverTimezone=Asia/Tokyo"
+  url: "jdbc:mariadb://localhost:3306/mceconomy?characterEncoding=utf8mb4&serverTimezone=Asia/Tokyo"
   username: "mceconomy"
   password: "your_password_here"
   
@@ -70,7 +70,7 @@ web_api:
   # Enable web API endpoints
   enabled: true
   # API base URL
-  base_url: "https://clusters-prj.com/api/economy"
+  base_url: ""
   # API token (change this!)
   token: "your_api_token_here"
 
@@ -145,5 +145,6 @@ build_reward:
 account_link:
   # 連携コードの有効期限（分）
   code_expiry_minutes: 10
-  # 連携先WebサイトのURL（案内メッセージ表示用）
-  website_url: "https://mce.clusters-prj.com/"
+  # 連携先WebサイトのURL（/mce link の案内メッセージ用。空欄なら URL は案内に出さない）
+  # ※ 共有設定(Web管理画面 /admin/settings の account_link.website_url)があればそちらが優先されます
+  website_url: ""

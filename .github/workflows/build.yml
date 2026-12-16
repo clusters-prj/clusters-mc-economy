@@ -17,6 +17,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # 配布先(Reposilite)が設定されているときだけデプロイする。secrets は step の if では直接使えないので、ここで真偽にしておく
+      DEPLOY_ENABLED: ${{ vars.REPOSILITE_URL != '' && secrets.REPOSILITE_TOKEN != '' }}
 
     steps:
       - name: Checkout repository
@@ -53,11 +56,12 @@ jobs:
       # - Reposilite は同名ファイルの上書きを拒否する (409) ため、既にあるファイルは
       #   削除してから置き直す (リリースの jar と <artifactId>-latest.jar、同じビルドの再実行も同様)
       - name: Deploy Artifacts to Reposilite
-        if: github.event_name == 'push'
+        # 配布先(Reposilite)の URL と認証情報がリポジトリに設定されているときだけデプロイする(フォーク・未設定ならビルドだけ)
+        if: github.event_name == 'push' && env.DEPLOY_ENABLED == 'true'
         env:
           REPO_USER: ${{ secrets.REPOSILITE_USER }}
           REPO_TOKEN: ${{ secrets.REPOSILITE_TOKEN }}
-          REPO_BASE_URL: "https://reposilite.clusters-prj.com" # 末尾のリポジトリ名は除いたベースURL
+          REPO_BASE_URL: ${{ vars.REPOSILITE_URL }} # リポジトリ変数(Settings → Variables)。末尾のリポジトリ名は除いたベースURL
         run: |
           set -euo pipefail
           ROOT_DIR=$(pwd)

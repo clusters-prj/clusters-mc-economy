@@ -410,8 +410,10 @@ public class CommandManager implements CommandExecutor, TabCompleter {
                 "<gray>コード: <yellow><bold>" + code + "<reset>"));
         sender.sendMessage(MiniMessage.miniMessage().deserialize(
                 "<gray>有効期限: <white>" + expiryMinutes + "分"));
+        // URL が未設定(空)のときは、URL を出さずに案内だけする
+        String where = websiteUrl == null || websiteUrl.isBlank() ? "Webサイト" : websiteUrl + " ";
         sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                "<gray>" + websiteUrl + " にアクセスし、ログイン後にこのコードを入力してください"));
+                "<gray>" + where + "にアクセスし、ログイン後にこのコードを入力してください"));
 
         return true;
     }

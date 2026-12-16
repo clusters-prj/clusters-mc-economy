@@ -6,7 +6,7 @@
 |---|---|---|---|
 | mce-web | `Web/web` | 3200 固定 | 一般向けダッシュボード・送金・マーケットプレイス・アリーナ・管理画面、および外部連携 API（`/api/v1/*`、`ext-api.js`）。**ドメインは 1 つ** |
 
-起動は `npm install` → `node server.js`。接続情報は `.env`（gitignore 済み）。本番の mce-web は VM 105（Web-1）で pm2（プロセス名 `mce-web`）。
+起動は `npm install` → `node server.js`。接続情報は `.env`（gitignore 済み）。本番では pm2 などで常駐させる（プロセス名の例: `mce-web`）。
 
 ## 1. mce-web
 

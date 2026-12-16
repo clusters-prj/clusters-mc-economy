@@ -8,7 +8,7 @@
 
 ## 1. 基本方針
 
-- **中央集約**: DB（MariaDB `10.2.1.27` / DB 名 `mceconomy`）が唯一の真実。サーバー間・Web 間の連携はすべてこの DB 経由で、REST/RPC の直接呼び出しは存在しない。
+- **中央集約**: DB（MariaDB（DB 名 `mceconomy`））が唯一の真実。サーバー間・Web 間の連携はすべてこの DB 経由で、REST/RPC の直接呼び出しは存在しない。
 - **金額は整数**: 残高・ポイント・賭け金は `BIGINT`、商品価格・在庫・取引金額は `INT`。`double` は使わない。Web 側（Node.js）は `BigInt` で扱う。
 - **税の端数処理**: `BigDecimal` で計算し、`economy.rounding_method`（`HALF_UP` / `DOWN`）で整数化する。常に「支払総額 = 税額 + 受取額」が成り立つ。
 - **トランザクション**: 複数の残高を動かす処理は `setAutoCommit(false)` + commit/rollback で囲む。
@@ -243,13 +243,13 @@
 - Web 側とのテーブル定義を変えるときは、共有テーブル（§4）を Java と Web の両方で同時に更新する。
 - `mce_transactions.price_total` 等は `INT`。巨額の送金（Web / API 送金は `BIGINT` 相当で受け付ける）を記録する場合に上限を超える可能性があるため、大きな金額を扱う運用が出てきたら型の見直しが必要。
 
-## 7. インフラ
+## 7. 構成の例
 
-| VMID | 名前 | 役割 |
-|---|---|---|
-| 105 | Web-1 | mce-web（pm2、ポート 3200） |
-| 127 | MS-KV | Velocity（Geyser / Floodgate。MCSkinBridge の設置先） |
-| 128 / 129 / 130 | MS-K1 / K2 / K3 | Paper サーバー（`server.id` = mc1 / mc2 / mc3） |
-| - | DB | MariaDB `10.2.1.27:3306`（`mceconomy`） |
+| 役割 | 内容 |
+|---|---|
+| Web | mce-web（Node.js、ポート 3200。pm2 などで常駐。外部 API を含む 1 プロセス） |
+| Velocity | Geyser / Floodgate が動くホスト。MCSkinBridge（Geyser Extension）の設置先 |
+| Paper サーバー | 複数台（`server.id` = mc1 / mc2 / mc3 など、台ごとに別の値にする） |
+| DB | MariaDB（`mceconomy` データベース。全サーバーと Web から接続できること） |
 
 Web は mce-web 1 プロセス（外部 API 含む）。接続情報は各アプリの `.env` / `config.yml` に置き、リポジトリには含めない。

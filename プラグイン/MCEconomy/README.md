@@ -1,11 +1,11 @@
 # Clusters MC Economy - 統合経済プラグイン
 
-Paper Minecraft サーバー向けの完全独自設計の経済システムです。Proxmox上の複数サーバー間でリアルタイムに所持金を同期し、Web経由での分析・管理を可能にします。
+Paper Minecraft サーバー向けの完全独自設計の経済システムです。複数の Paper サーバーと Web が、1 つの MariaDB を共有して動く構成。
 
 ## 概要
 
 - **リアルタイム同期**: 複数サーバー間で所持金を即座に同期
-- **中央集約型DB**: MariaDB（10.2.1.27）を唯一の真実として運用
+- **中央集約型DB**: MariaDB を唯一の真実として運用
 - **整数管理**: 浮動小数点誤差を排除、1円単位で管理
 - **自動課税**: 商品売買時に自動的に税金を徴収
 - **非同期処理**: ゲームサーバーのメインスレッドをブロックしない
@@ -55,7 +55,7 @@ cp target/mc-economy-1.0.0.jar /path/to/server/plugins/
 
 ```yaml
 database:
-  url: "jdbc:mariadb://10.2.1.27:3306/mceconomy?characterEncoding=utf8mb4&serverTimezone=Asia/Tokyo"
+  url: "jdbc:mariadb://<DBホスト>:3306/mceconomy?characterEncoding=utf8mb4&serverTimezone=Asia/Tokyo"
   username: "mceconomy"
   password: "your_password_here"  # ← ここを設定したパスワードに変更
   
@@ -265,7 +265,7 @@ NPC店主の設定と在庫を管理。
 
 ```bash
 # MySQL コマンドラインで接続テスト
-mysql -h 10.2.1.27 -u mceconomy -p mceconomy -e "SELECT 1"
+mysql -h <DBホスト> -u mceconomy -p mceconomy -e "SELECT 1"
 ```
 
 ### テーブル作成エラー

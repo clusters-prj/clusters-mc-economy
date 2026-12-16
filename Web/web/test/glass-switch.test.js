@@ -148,6 +148,21 @@ describe('Liquid Glass 版の切り替え(実サーバー)', () => {
         assert.deepEqual([row[0].setting_value, row[0].updated_by], ['false', 'admin@example.com']);
     });
 
+    it('フッターのリンク(コミュニティ・Discord)は、管理画面の設定があるときだけ。ページに特定のURLを埋め込まない', async () => {
+        const site = async () => JSON.parse((await get('/api/site-config')).text);
+        const put = async (values) => (await fetch(BASE + '/api/admin/settings', {
+            method: 'PUT', headers: { 'Content-Type': 'application/json', ...H, Cookie: admin }, body: JSON.stringify({ values }),
+        })).status;
+        assert.deepEqual([(await site()).discordUrl, (await site()).communityUrl], ['', ''], '既定は空(リンクを出さない)');
+        assert.equal(await put({ 'web.discord_url': 'javascript:alert(1)' }), 400, 'http(s) 以外のURLは受け付けない');
+        assert.equal(await put({ 'web.discord_url': 'https://discord.example.com/invite/abc' }), 200);
+        assert.equal((await site()).discordUrl, 'https://discord.example.com/invite/abc');
+        assert.equal(await put({ 'web.discord_url': '' }), 200);
+        assert.equal((await site()).discordUrl, '');
+        // 従来ページに、特定のDiscord招待URLは埋め込まれていない(設定から入る)
+        for (const p of ['/main?classic=1', '/login?classic=1', '/marketplace?classic=1']) assert.ok(!(await get(p, user)).text.includes('discord.gg'), p);
+    });
+
     it('外部API(/api/v1)は認証が要り、管理シークレットが無ければ管理エンドポイントは無効', async () => {
         assert.equal((await get('/api/v1/wallet/me')).s, 401);
         assert.equal((await get('/api/v1/internal/keys')).s, 403);

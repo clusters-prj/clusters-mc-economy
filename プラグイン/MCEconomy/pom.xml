@@ -18,7 +18,7 @@
 
     <name>MCEconomy</name>
     <description>Integrated economy system for Paper Minecraft servers</description>
-    <url>https://www.clusters-prj.com</url>
+    <url>https://github.com/clusters-prj/clusters-mc-economy</url>
 
     <properties>
         <maven.compiler.source>25</maven.compiler.source>

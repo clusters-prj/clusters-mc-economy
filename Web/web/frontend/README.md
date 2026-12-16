@@ -38,7 +38,7 @@ npm run typecheck
 ## ビルドとデプロイ
 
 - GitHub Actions(`.github/workflows/build-frontend.yml`)が push/PR で型チェック＋ビルドし、`web-glass.tar.gz` を artifact として保存する。
-- 本番(VM 105)には Node のビルド環境は要らない。tar.gz を `Web/web/` で展開して `glass-dist/` を置くだけ
+- 本番サーバーには Node のビルド環境は要らない。tar.gz を `Web/web/` で展開して `glass-dist/` を置くだけ
   (ファイルは都度読まれるので、`glass-dist/` の差し替えに再起動は不要。サーバーコードを更新したときだけ `pm2 restart`)。
 - 継続的に使うなら、jar と同じ Reposilite 配布(`-latest` 固定名)にする。
 

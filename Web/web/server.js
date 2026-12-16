@@ -86,7 +86,7 @@ const transporter = nodemailer.createTransport({
         pass: process.env.SMTP_PASS
     }
 });
-const FROM_EMAIL = process.env.FROM_EMAIL || `"MCペイ" <no-reply@clusters-prj.com>`;
+const FROM_EMAIL = process.env.FROM_EMAIL || '"MCペイ" <no-reply@localhost>'; // 実際のSMTPに合わせて .env の FROM_EMAIL を設定する
 
 const GTM_ID = process.env.GTM_ID || '';
 if (!GTM_ID) {
@@ -153,6 +153,7 @@ app.get('/api/site-config', (req, res) => {
     res.json({
         communityUrl: /^https?:\/\//i.test(url) ? url : '',
         communityName: settings.get('web.community_name'),
+        discordUrl: /^https?:\/\//i.test(settings.get('web.discord_url')) ? settings.get('web.discord_url') : '',
         currencyName: settings.get('currency.name')
     });
 });

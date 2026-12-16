@@ -3,7 +3,7 @@
 # ここで指定したDBに接続できるユーザーには marketplace_listings / marketplace_nfts /
 # mce_active_skins テーブルへの参照権限が必要。
 database:
-  url: "jdbc:mariadb://10.2.1.27:3306/mceconomy"
+  url: "jdbc:mariadb://localhost:3306/mceconomy"
   username: "changeme"
   password: "changeme"
   pool_size: 4

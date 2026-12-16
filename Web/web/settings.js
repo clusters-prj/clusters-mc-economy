@@ -48,10 +48,11 @@ const SCHEMA = [
     { key: 'shop.default_stock', group: 'shop', label: '既定の在庫数', description: '', type: 'int', default: '100', min: 0 },
 
     { key: 'account_link.code_expiry_minutes', group: 'account_link', label: '連携コードの有効時間', description: '分', type: 'int', default: '10', min: 1 },
-    { key: 'account_link.website_url', group: 'account_link', label: 'WebサイトのURL', description: '連携手順の案内に表示される', type: 'url', default: 'https://mce.clusters-prj.com/' },
+    { key: 'account_link.website_url', group: 'account_link', label: 'WebサイトのURL', description: '/mce link の案内に表示される。空欄なら URL は案内に出さない', type: 'url', default: '', allowEmpty: true },
 
     { key: 'web.glass_ui', group: 'web', label: 'Liquid Glass 版メイン画面を使う', description: 'オンにすると、トップ(/)と /main が Liquid Glass 版になります。オフの間、/glass/ は管理者だけが確認用に開けます。うまく動かないときは /main?classic=1 で従来表示に入れます。サーバーにガラス版が配置されていない間は、オンでも従来表示のままです', type: 'bool', default: 'false' },
     { key: 'web.community_name', group: 'web', label: 'コミュニティサイトの名前', description: 'フッターのリンク表示名', type: 'string', default: 'コミュニティサイト', max: 40 },
+    { key: 'web.discord_url', group: 'web', label: 'DiscordのURL', description: '空欄ならフッターにDiscordのリンクを出さない', type: 'url', default: '', allowEmpty: true },
     { key: 'web.community_url', group: 'web', label: 'コミュニティサイトのURL', description: '空欄ならフッターにリンクを出さない', type: 'url', default: '', allowEmpty: true },
 
     { key: 'messages.prefix', group: 'messages', label: "メッセージ接頭辞", type: 'string', default: "<gray>[<aqua>MCペイシステム<gray>] " },

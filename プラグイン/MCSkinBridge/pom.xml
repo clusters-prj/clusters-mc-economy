@@ -23,7 +23,7 @@
         Geyser拡張(Extension)。Paperプラグインではなく、Geyserが動作しているプロセス(このサーバー構成
         では前段のVelocity)にGeyserの拡張として読み込ませる。
     </description>
-    <url>https://www.clusters-prj.com</url>
+    <url>https://github.com/clusters-prj/clusters-mc-economy</url>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>

@@ -515,10 +515,10 @@ public class ConfigManager {
     /**
      * Web APIの接続先ベースURLを取得します。
      *
-     * @return APIのベースURL（デフォルト: https://clusters-prj.com/api/economy）
+     * @return APIのベースURL（デフォルト: 空）
      */
     public String getWebAPIBaseUrl() {
-        return getString("web_api.base_url", "https://clusters-prj.com/api/economy");
+        return getString("web_api.base_url", "");
     }
 
     /**
@@ -735,6 +735,6 @@ public class ConfigManager {
     }
  
     public String getAccountLinkWebsiteUrl() {
-        return getString("account_link.website_url", "https://mce.clusters-prj.com/");
+        return getString("account_link.website_url", "");
     }
 }
