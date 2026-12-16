@@ -22,4 +22,23 @@ describe('起動前の設定チェック', () => {
         assert.ok(r.stderr.includes('SESSION_SECRET'));
         assert.ok(!r.stderr.includes('DB_USER  ('), '設定済みのものは挙げない');
     });
+
+    it('.env.example の例の値のままなら、そのことを案内する', () => {
+        const r = run({ DB_HOST: '10.x.x.x', DB_USER: 'username-here', DB_PASSWORD: 'password-here', DB_DATABASE: 'database-name-here', SESSION_SECRET: 'session-secret-here' });
+        assert.equal(r.status, 1);
+        assert.ok(r.stderr.includes('例の値'), r.stderr);
+        assert.ok(r.stderr.includes('DB_HOST=10.x.x.x'));
+        assert.ok(!/\n\s+at /.test(r.stderr));
+    });
+
+    it('DBに接続できないときは、原因と対処を案内して終了する(ホストが見つからない / 接続拒否)', () => {
+        const base = { DB_USER: 'u', DB_PASSWORD: 'p', DB_DATABASE: 'd', SESSION_SECRET: 'x', PORT: '3298' };
+        const nx = run({ ...base, DB_HOST: 'no-such-host.invalid' });
+        assert.equal(nx.status, 1);
+        assert.ok(nx.stderr.includes('見つかりません') && nx.stderr.includes('DB_HOST'), nx.stderr);
+        const refused = run({ ...base, DB_HOST: '127.0.0.1', DB_PORT: '1' });
+        assert.equal(refused.status, 1);
+        assert.ok(refused.stderr.includes('接続を拒否'), refused.stderr);
+        assert.ok(!/\n\s+at /.test(nx.stderr + refused.stderr), 'スタックトレースは出さない');
+    });
 });

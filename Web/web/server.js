@@ -2884,8 +2884,14 @@ app.get('/api/marketplace/certificate/verify', certVerifyLimiter, async (req, re
 // 12. サーバー起動処理
 // ==========================================
 app.listen(PORT, async () => {
-    await initDatabase();
-    await settings.init();
-    await backfillLegacySkinListings();
-    console.log(`Clusters MC Economy Full-Featured API Server running on port ${PORT}`);
+    try {
+        await require('./env-check').checkDatabase(); // 接続できなければ、原因と対処を案内して終了する
+        await initDatabase();
+        await settings.init();
+        await backfillLegacySkinListings();
+        console.log(`Clusters MC Economy Full-Featured API Server running on port ${PORT}`);
+    } catch (err) {
+        console.error('[起動エラー] 初期化に失敗しました:', err && err.message ? err.message : err);
+        process.exit(1);
+    }
 });
