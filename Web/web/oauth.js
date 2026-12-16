@@ -104,6 +104,7 @@ function register(app, { pool, appBaseUrl, limiter, mailConfigured }) {
         res.json({
             providers: enabledProviders(appBaseUrl).map((id) => ({ id, label: PROVIDERS[id].label })),
             mail: !!mailConfigured,
+            baseUrl: appBaseUrl ? new URL(appBaseUrl).origin : '', // 画面が、開いているURLとの食い違いを案内するため
         });
     });
 

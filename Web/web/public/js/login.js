@@ -156,7 +156,7 @@ async function initLoginPage() {
     // Google / Discord でのログイン(サーバーで設定されているものだけ出す)
     const OAUTH_ERRORS = {
         denied: 'ログインがキャンセルされました。',
-        state: 'ログインの確認に失敗しました。もう一度やり直してください。',
+        state: 'ログインの確認に失敗しました。もう一度やり直してください。(開いているURLが、サイトに設定されたURLと違うと起きます)',
         provider: '外部サービスとの通信に失敗しました。時間をおいて再度お試しください。',
         no_email: 'メールアドレスを取得できませんでした。メールアドレスの共有を許可してください。',
         unverified: 'そのアカウントのメールアドレスが確認済みではありません。サービス側でメールアドレスを確認してから、もう一度お試しください。',
@@ -179,6 +179,19 @@ async function initLoginPage() {
             box.appendChild(a);
         }
         if ((cfg.providers || []).length > 0) box.classList.remove('hidden');
+        // 開いているURLが、サイトに設定されたURL(APP_BASE_URL)と違うと、外部ログインは途中で失敗する(Cookieがホストごとに別になる)
+        if (cfg.baseUrl && cfg.baseUrl !== window.location.origin && (cfg.providers || []).length > 0) {
+            box.innerHTML = '';
+            const note = document.createElement('p');
+            note.className = 'text-[11px] text-red-500 leading-relaxed';
+            note.textContent = `今開いているURL(${window.location.origin})では、Google / Discord でログインできません。次のURLで開いてください: `;
+            const a = document.createElement('a');
+            a.href = cfg.baseUrl + '/login';
+            a.textContent = cfg.baseUrl;
+            a.className = 'underline font-bold';
+            note.appendChild(a);
+            box.appendChild(note);
+        }
         if (!cfg.mail) document.getElementById('mailOffNotice').classList.remove('hidden');
     }).catch(() => {});
 

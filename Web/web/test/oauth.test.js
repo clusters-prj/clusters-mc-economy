@@ -85,6 +85,7 @@ describe('Google / Discord ログイン(実サーバー+偽の認証サーバー
         const j = await (await fetch(`${BASE}/api/auth/providers`)).json();
         assert.deepEqual(j.providers.map((p) => p.id).sort(), ['discord', 'google']);
         assert.equal(j.mail, true);
+        assert.equal(j.baseUrl, BASE); // 画面が、開いているURLとの食い違いを案内するのに使う
     });
 
     it('start は同意画面へ飛ばし、client_id・redirect_uri・state を付ける', async () => {

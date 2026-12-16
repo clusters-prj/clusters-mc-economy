@@ -17,7 +17,7 @@ const VERIFY_ERRORS: Record<string, string> = {
 
 const OAUTH_ERRORS: Record<string, string> = {
   denied: 'ログインがキャンセルされました。',
-  state: 'ログインの確認に失敗しました。もう一度やり直してください。',
+  state: 'ログインの確認に失敗しました。もう一度やり直してください。(開いているURLが、サイトに設定されたURLと違うと起きます)',
   provider: '外部サービスとの通信に失敗しました。時間をおいて再度お試しください。',
   no_email: 'メールアドレスを取得できませんでした。メールアドレスの共有を許可してください。',
   unverified: 'そのアカウントのメールアドレスが確認済みではありません。サービス側でメールアドレスを確認してから、もう一度お試しください。',
@@ -25,7 +25,7 @@ const OAUTH_ERRORS: Record<string, string> = {
   server: 'サーバーでエラーが発生しました。時間をおいて再度お試しください。',
 }
 
-type Providers = { providers: { id: string; label: string }[]; mail: boolean }
+type Providers = { providers: { id: string; label: string }[]; mail: boolean; baseUrl: string }
 
 const linkCls = 'text-xs font-bold text-violet-300 underline'
 
@@ -39,12 +39,12 @@ export default function Login() {
   const [busy, setBusy] = useState(false)
   const [verifyError, setVerifyError] = useState<{ message: string; code: string } | null>(null)
   const [oauthError, setOauthError] = useState('')
-  const [cfg, setCfg] = useState<Providers>({ providers: [], mail: true })
+  const [cfg, setCfg] = useState<Providers>({ providers: [], mail: true, baseUrl: '' })
 
   // Google / Discord でのログイン(サーバーで設定されているものだけ出す)
   useEffect(() => {
     void api('/api/auth/providers').then(({ data }) => {
-      if (Array.isArray(data.providers)) setCfg({ providers: data.providers, mail: data.mail !== false })
+      if (Array.isArray(data.providers)) setCfg({ providers: data.providers, mail: data.mail !== false, baseUrl: data.baseUrl ?? '' })
     })
   }, [])
 
@@ -125,7 +125,13 @@ export default function Login() {
             {emailField}
             {passField()}
             <Btn type="submit" variant="primary" size="lg" disabled={busy}>ログイン</Btn>
-            {cfg.providers.length > 0 && (
+            {cfg.providers.length > 0 && cfg.baseUrl && cfg.baseUrl !== window.location.origin && (
+              <Notice tone="error">
+                今開いているURL({window.location.origin})では、Google / Discord でログインできません。次のURLで開いてください:{' '}
+                <a className="font-bold underline" href={`${cfg.baseUrl}/login`} data-testid="base-url-link">{cfg.baseUrl}</a>
+              </Notice>
+            )}
+            {cfg.providers.length > 0 && (!cfg.baseUrl || cfg.baseUrl === window.location.origin) && (
               <div className="flex flex-col gap-2" data-testid="oauth-buttons">
                 <Muted className="text-center">または (初めての方は、アカウントが自動で作られます)</Muted>
                 {cfg.providers.map((p) => (
