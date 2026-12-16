@@ -17,11 +17,12 @@ export function Card({ className = '', children }: { className?: string; childre
 export function Heading({ children, right }: { children: ReactNode; right?: ReactNode }) {
   return (
     <div className="mb-3 flex items-center justify-between gap-2">
-      <h2 className="flex items-center gap-2 text-sm font-black text-white">
-        <span className="h-4 w-1 rounded bg-violet-400" />
-        {children}
+      {/* 長い見出しは折り返す(右のボタンを画面の外へ押し出さない) */}
+      <h2 className="flex min-w-0 items-center gap-2 text-sm font-black text-white [overflow-wrap:anywhere]">
+        <span className="h-4 w-1 shrink-0 rounded bg-violet-400" />
+        <span className="min-w-0">{children}</span>
       </h2>
-      {right}
+      {right && <span className="shrink-0">{right}</span>}
     </div>
   )
 }

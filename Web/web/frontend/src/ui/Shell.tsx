@@ -143,13 +143,16 @@ export function Shell({ title, children, back, auth = true, nav = auth, wide = f
           className="fixed inset-x-0 bottom-0 z-20 flex justify-center px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
           aria-label="主要ナビゲーション"
         >
-          <GlassTabs<string>
-            aria-label="主要ナビゲーション"
-            size="md"
-            value={tabValue}
-            onValueChange={(v) => navigate(v)}
-            options={TABS.map((t) => ({ value: t.value, label: t.label }))}
-          />
+          {/* 後ろの文字が透けて重ならないよう、濃い下地を敷く。画面が狭い/文字が大きい端末では、はみ出さず横にスクロールする */}
+          <div className="max-w-full overflow-x-auto rounded-full bg-[#14102e]/90 shadow-lg shadow-black/30 backdrop-blur-xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <GlassTabs<string>
+              aria-label="主要ナビゲーション"
+              size="md"
+              value={tabValue}
+              onValueChange={(v) => navigate(v)}
+              options={TABS.map((t) => ({ value: t.value, label: t.label }))}
+            />
+          </div>
         </nav>
       )}
     </div>

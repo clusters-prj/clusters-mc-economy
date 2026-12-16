@@ -1,4 +1,4 @@
-module.exports={api:{},tests:[
+module.exports={api:{},narrow:true,tests:[
  {name:'フッター: 設定したコミュニティサイトとDiscordのリンクが出る',path:'/main',expect:['コミュニティ','Discord'],after:async pg=>(await pg.locator('footer a:has-text("Discord")').getAttribute('href'))==='https://discord.example.com/invite/test'&&(await pg.locator('footer a:has-text("コミュニティ")').getAttribute('href'))==='https://example.com'},
  {name:'フッター: 未設定ならリンクを出さない',path:'/main',api:{'/api/site-config':()=>({currencyName:'円',communityUrl:'',communityName:'コミュニティサイト',discordUrl:''})},expect:['現在の総残高'],absent:['Discord','コミュニティサイト']},
  {name:'メイン(ログイン済み)',path:'/main',expect:['現在の総残高','1,110,900','お金を送る','Taro_MC 他1件','管理','履歴','マーケット'],shot:'s1-main',run:async pg=>{}},
@@ -11,6 +11,7 @@ module.exports={api:{},tests:[
  {name:'ログイン: 外部ログインの失敗理由を表示',path:'/login?oauth_error=unverified',api:{'/api/user/me':()=>({__status:401,body:{}})},expect:['ログインに失敗しました','確認済みではありません']},
  {name:'新規登録: メール未設定なら案内を出す',path:'/login',api:{'/api/user/me':()=>({__status:401,body:{}}),'/api/auth/providers':()=>({providers:[{id:'google',label:'Google'}],mail:false})},run:async pg=>{await pg.click('text=新規登録');await pg.waitForTimeout(200);},expect:['メール送信が設定されていない','Google / Discord で続ける']},
  {name:'ログイン: 開いているURLが設定URLと違うときは、案内を出してボタンを隠す',path:'/login',api:{'/api/user/me':()=>({__status:401,body:{}}),'/api/auth/providers':()=>({providers:[{id:'google',label:'Google'}],mail:true,baseUrl:'https://pay.example.com'})},expect:['では、Google / Discord でログインできません','https://pay.example.com'],absent:['Google で続ける'],after:async pg=>(await pg.locator('[data-testid=base-url-link]').getAttribute('href'))==='https://pay.example.com/login'},
+ {name:'メイン(未連携): 連携コードの入力欄とボタンが画面内に収まる',path:'/main',api:{'/api/user/me':()=>({id:9,email:'new@example.com',is_admin:false,accounts:[],corporate_accounts:[]})},expect:['マイクラアカウントが連携されていません','連携する'],shot:'s1-main-unlinked',run:async pg=>{await pg.evaluate(()=>window.scrollTo(0,400));await pg.waitForTimeout(300);}},
  {name:'パスワード再設定(トークンなし)',path:'/reset-password',api:{'/api/user/me':()=>({__status:401,body:{}})},expect:['リンクが無効です','不正です']},
  {name:'パスワード再設定フォーム',path:'/reset-password?token=abc',api:{'/api/user/me':()=>({__status:401,body:{}})},expect:['新しいパスワードを設定','パスワードを更新する']},
  {name:'履歴',path:'/history',expect:['履歴','Player0','個人送金','さらに読み込む','入金'],shot:'s1-history',run:async pg=>{await pg.click('text=Player1');await pg.waitForTimeout(300);},after:async pg=>(await pg.evaluate(()=>document.body.innerText)).includes('取引の詳細')},

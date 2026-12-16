@@ -102,17 +102,20 @@ export function LinkCard({ onLinked }: { onLinked: () => unknown }) {
         ゲーム内で <code className="rounded bg-white/15 px-1.5 py-0.5 font-mono font-bold text-violet-200">/mce link</code> を実行し、表示された6桁のコードを入力してください。
       </p>
       <div className="mt-3 flex gap-2">
-        <GlassInput
-          className="flex-1 text-center font-mono tracking-widest"
-          placeholder="000000"
-          maxLength={6}
-          inputMode="numeric"
-          value={code}
-          onValueChange={(v) => setCode(v.replace(/\D/g, ''))}
-          clearable={false}
-          aria-label="連携コード"
-        />
-        <Btn variant="primary" onClick={submit} disabled={code.length !== 6}>連携する</Btn>
+        {/* min-w-0: 入力欄が縮めないと、ボタンが画面の外へ押し出される */}
+        <div className="min-w-0 flex-1">
+          <GlassInput
+            className="w-full text-center font-mono tracking-widest"
+            placeholder="000000"
+            maxLength={6}
+            inputMode="numeric"
+            value={code}
+            onValueChange={(v) => setCode(v.replace(/\D/g, ''))}
+            clearable={false}
+            aria-label="連携コード"
+          />
+        </div>
+        <Btn variant="primary" className="shrink-0 whitespace-nowrap" onClick={submit} disabled={code.length !== 6}>連携する</Btn>
       </div>
     </Card>
   )

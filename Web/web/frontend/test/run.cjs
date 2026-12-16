@@ -54,7 +54,7 @@ const defaults = {
     for (const file of suites) {
         const suite = require(path.join(__dirname, 'suites', file));
         console.log(`\n== ${file}`);
-        for (const [vpName, vp] of [['スマホ', { width: 390, height: 844 }], ['PC', { width: 1280, height: 900 }]]) {
+        for (const [vpName, vp] of [['スマホ', { width: 390, height: 844 }], ...(suite.narrow ? [['極小', { width: 320, height: 640 }]] : []), ['PC', { width: 1280, height: 900 }]]) {
             const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: 1 });
             for (const t of suite.tests) {
                 total++;
@@ -79,10 +79,26 @@ const defaults = {
                     const text = await pg.evaluate(() => document.body.innerText);
                     const missing = (t.expect || []).filter((x) => !text.includes(x));
                     const unexpected = (t.absent || []).filter((x) => text.includes(x));
-                    const overflow = await pg.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
+                    // 画面の右にはみ出している要素(横スクロールする部品の中は除く)。#root が overflow-x:clip で隠すので、scrollWidth では分からない
+                    const stuck = await pg.evaluate(() => {
+                        const W = innerWidth, bad = [];
+                        for (const el of document.querySelectorAll('#root *')) {
+                            if (el.closest('canvas,[aria-hidden="true"]')) continue;
+                            const r = el.getBoundingClientRect();
+                            if (!r.width || !r.height || r.right <= W + 1) continue;
+                            let scroll = false;
+                            for (let p = el.parentElement; p && p.id !== 'root'; p = p.parentElement) {
+                                const o = getComputedStyle(p).overflowX;
+                                if (o === 'auto' || o === 'scroll') { scroll = true; break; }
+                            }
+                            if (!scroll) bad.push(`${el.tagName.toLowerCase()}「${(el.innerText || el.className || '').toString().slice(0, 14).replace(/\s+/g, ' ')}」右端${Math.round(r.right)}`);
+                        }
+                        return bad.slice(0, 3);
+                    });
+                    const overflow = stuck.length ? stuck.join(' / ') : (await pg.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1));
                     const ok = !missing.length && !unexpected.length && !errs.length && !overflow && (!t.after || (await t.after(pg, { calls })));
                     if (!ok) fails++;
-                    console.log(`${ok ? 'PASS' : 'FAIL'} [${vpName}] ${t.name || t.path}${missing.length ? '  足りない: ' + missing.join('/') : ''}${unexpected.length ? '  あってはならない: ' + unexpected.join('/') : ''}${overflow ? '  横はみ出し' : ''}${errs.length ? '  エラー: ' + errs.slice(0, 2).join(' | ') : ''}`);
+                    console.log(`${ok ? 'PASS' : 'FAIL'} [${vpName}] ${t.name || t.path}${missing.length ? '  足りない: ' + missing.join('/') : ''}${unexpected.length ? '  あってはならない: ' + unexpected.join('/') : ''}${overflow ? '  横はみ出し' + (typeof overflow === 'string' ? ': ' + overflow : '') : ''}${errs.length ? '  エラー: ' + errs.slice(0, 2).join(' | ') : ''}`);
                     if (t.shot && outDir) await pg.screenshot({ path: path.join(outDir, `${t.shot}-${vpName === 'PC' ? 'd' : 'm'}.png`) });
                 } catch (e) {
                     fails++;
