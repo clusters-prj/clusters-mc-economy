@@ -30,7 +30,7 @@ export function Sky() {
 function Footer() {
   const { site } = useSession()
   return (
-    <footer className="relative z-10 pb-28 pt-6 text-center text-xs text-white/50 md:pb-24">
+    <footer className="relative z-10 pb-28 pt-8 text-center text-xs text-white/50 md:pb-24">
       {(site.communityUrl || site.discordUrl) && (
         <div className="mb-2 flex items-center justify-center gap-3 font-bold text-white/70">
           {site.communityUrl && (
@@ -46,11 +46,19 @@ function Footer() {
           )}
         </div>
       )}
-      <p>&copy; 2026 Clusters MC Economy / clusters-prj.com</p>
-      <p>表示される通貨は仮想のものであり、現実での取引に使用できるものではありません。</p>
-      <p className="mt-2">
-        <a className="underline" href="/main?classic=1">従来の表示で開く</a>
-      </p>
+      <div className="mx-auto mt-1 max-w-xs border-t border-white/10 px-6 pt-3 leading-relaxed">
+        <p className="text-[11px] font-semibold tracking-wide text-white/60">&copy; 2026 Clusters MC Economy / clusters-prj.com</p>
+        {/* 句の切れ目でだけ折り返す(最後の行に1〜2文字だけ残らないように) */}
+        <p className="mt-1 text-[11px] text-white/40">
+          <span className="inline-block">表示される通貨は仮想のものであり、</span>
+          <span className="inline-block">現実での取引に使用できるものではありません。</span>
+        </p>
+        <p className="mt-3">
+          <a className="rounded-full border border-white/15 px-3 py-1 text-[11px] text-white/50 hover:bg-white/10 hover:text-white/80" href="/main?classic=1">
+            従来の表示で開く
+          </a>
+        </p>
+      </div>
     </footer>
   )
 }
@@ -143,8 +151,8 @@ export function Shell({ title, children, back, auth = true, nav = auth, wide = f
           className="fixed inset-x-0 bottom-0 z-20 flex justify-center px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
           aria-label="主要ナビゲーション"
         >
-          {/* 後ろの文字が透けて重ならないよう、濃い下地を敷く。画面が狭い/文字が大きい端末では、はみ出さず横にスクロールする */}
-          <div className="max-w-full overflow-x-auto rounded-full bg-[#14102e]/90 shadow-lg shadow-black/30 backdrop-blur-xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {/* すりガラス(後ろの文字は、読めないほどぼかす)。画面が狭い/文字が大きい端末では、はみ出さず横にスクロールする */}
+          <div className="max-w-full overflow-x-auto rounded-full border border-white/20 bg-white/[0.07] shadow-lg shadow-black/30 backdrop-blur-2xl backdrop-saturate-150 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <GlassTabs<string>
               aria-label="主要ナビゲーション"
               size="md"
