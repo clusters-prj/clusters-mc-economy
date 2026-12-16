@@ -15,6 +15,7 @@ Minecraft サーバー向けの経済システム一式（Web ダッシュボー
 
 ```bash
 mvn -B clean package          # プラグイン (Java 25 / MCSkinBridge は 21)
+cd Web/web && cp .env.example .env     # 初回だけ。.env に DB 接続情報・SESSION_SECRET などを書く(.env は Git に入らない)
 cd Web/web && npm install && node server.js
 cd Web/web/frontend && npm ci && npm run build   # Liquid Glass 版フロント → Web/web/glass-dist/ (任意。管理画面の設定で切り替え)
 ```
