@@ -1,0 +1,10 @@
+.git
+**/node_modules
+**/target
+**/.env
+Web/web/glass-dist
+Web/web/sessions
+Web/web/uploads/marketplace/*
+Web/web/public/uploads/marketplace-previews/*
+プラグイン
+仕様

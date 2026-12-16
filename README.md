@@ -11,7 +11,25 @@ Minecraft サーバー向けの経済システム一式（Web ダッシュボー
 
 中央 MariaDB (`mceconomy`) を全コンポーネントが共有する。スキーマ変更は Java 側 (`DatabaseManager`) と Web 側 (`server.js`) の両方に波及する。
 
-## ビルド / 起動
+## Docker で起動(DB 付き・いちばん簡単)
+
+Web ダッシュボードと MariaDB を一度に起動する。Node や MariaDB を自分で入れる必要はない。
+
+```bash
+cp .env.example .env
+echo "SESSION_SECRET=$(openssl rand -hex 32)" >> .env   # 必須。.env の空の SESSION_SECRET= 行は消す
+docker compose up -d --build
+```
+
+→ http://localhost:3200 (Liquid Glass 版フロントもイメージ内でビルドされる)
+
+- `.env` の `DB_PASSWORD` / `DB_ROOT_PASSWORD` は必ず変える。`ADMIN_EMAILS` に管理者のメールアドレス、`SMTP_*` にメール送信設定を書く。
+- DB のデータ・セッション・マーケットプレイスのアップロードは Docker ボリューム(`db-data` など)に残る。`docker compose down` では消えない(`-v` を付けると消える)。
+- Minecraft サーバー(プラグイン)から同じ DB に繋ぐときは、`.env` の `DB_PUBLISH=0.0.0.0:3306` にして、プラグイン側の `config.yml` の `database.url` を `jdbc:mariadb://<このPCのIP>:3306/mceconomy` にする(ファイアウォールで信頼できるIPだけに制限すること)。
+- 更新: `git pull && docker compose up -d --build`。ログ: `docker compose logs -f web`。
+- 公開するときは、手前に HTTPS のリバースプロキシ(Cloudflare Tunnel / Caddy / nginx など)を置き、`APP_BASE_URL` を公開URLにする。
+
+## ビルド / 起動(Docker を使わない場合)
 
 ```bash
 mvn -B clean package          # プラグイン (Java 25 / MCSkinBridge は 21)

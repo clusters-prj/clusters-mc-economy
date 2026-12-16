@@ -1,0 +1,60 @@
+# Web ダッシュボード + MariaDB を一度に起動する。
+#   cp .env.example .env   # 値を編集(最低でも SESSION_SECRET)
+#   docker compose up -d --build
+# → http://localhost:3200
+services:
+  db:
+    image: mariadb:10.11
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root-change-me}
+      MARIADB_DATABASE: ${DB_DATABASE:-mceconomy}
+      MARIADB_USER: ${DB_USER:-mce}
+      MARIADB_PASSWORD: ${DB_PASSWORD:-mce-change-me}
+      TZ: Asia/Tokyo
+    volumes:
+      - db-data:/var/lib/mysql
+    # Minecraft サーバー(プラグイン)から繋ぐ場合は、.env の DB_PUBLISH を 0.0.0.0:3306 などにする。
+    # 既定は自分のPCからだけ(127.0.0.1)。
+    ports:
+      - "${DB_PUBLISH:-127.0.0.1:3306}:3306"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  web:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${WEB_PUBLISH:-3200}:3200"
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_USER: ${DB_USER:-mce}
+      DB_PASSWORD: ${DB_PASSWORD:-mce-change-me}
+      DB_DATABASE: ${DB_DATABASE:-mceconomy}
+      SESSION_SECRET: "${SESSION_SECRET:?SESSION_SECRET を .env に設定してください (openssl rand -hex 32 など)}"
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3200}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      FROM_EMAIL: '${FROM_EMAIL:-"MCペイ" <no-reply@localhost>}'
+      API_MANAGEMENT_SECRET: ${API_MANAGEMENT_SECRET:-}
+      TZ: Asia/Tokyo
+    volumes:
+      - web-sessions:/app/sessions
+      - web-uploads:/app/uploads
+      - web-previews:/app/public/uploads/marketplace-previews
+
+volumes:
+  db-data:
+  web-sessions:
+  web-uploads:
+  web-previews:
