@@ -89,6 +89,7 @@ const transporter = nodemailer.createTransport({
 });
 const FROM_EMAIL = process.env.FROM_EMAIL || '"MCペイ" <no-reply@localhost>'; // 実際のSMTPに合わせて .env の FROM_EMAIL を設定する
 
+const MAIL_FAIL_MESSAGE = 'メールを送信できませんでした。このサイトのメール送信が設定されていない可能性があります。管理者に連絡するか、(利用できる場合は) Google / Discord でログインしてください。';
 const GTM_ID = process.env.GTM_ID || '';
 if (!GTM_ID) {
     console.warn("[Config Warning] GTM_ID が .env に設定されていません。GTMタグは出力されません。");
@@ -170,6 +171,7 @@ const createLimiter = (windowMs, limit) =>
     });
 
 const loginLimiter = createLimiter(15 * 60 * 1000, 5);
+const oauthLimiter = createLimiter(15 * 60 * 1000, 40); // 開始とコールバックで2回数えるので、パスワードログインより緩め
 const registerLimiter = createLimiter(60 * 60 * 1000, 3);
 const forgotPasswordLimiter = createLimiter(60 * 60 * 1000, 3);
 const resetPasswordLimiter = createLimiter(30 * 60 * 1000, 5);
@@ -208,7 +210,7 @@ app.use(session({
     resave: false,
     saveUninitialized: false,
     cookie: {
-        secure: true,
+        secure: 'auto', // HTTPS(プロキシの X-Forwarded-Proto 含む)のときだけ Secure。http://localhost の確認でもログインできるように
         httpOnly: true,
         sameSite: "lax",
         maxAge: 1000 * 60 * 60 * 24
@@ -517,6 +519,16 @@ async function initDatabase() {
                 password_hash VARCHAR(255) NOT NULL,
                 discord_id VARCHAR(64) DEFAULT NULL,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        `);
+        await conn.query(`
+            CREATE TABLE IF NOT EXISTS web_user_identities (
+                provider VARCHAR(16) NOT NULL,
+                provider_user_id VARCHAR(64) NOT NULL,
+                web_user_id INT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (provider, provider_user_id),
+                FOREIGN KEY (web_user_id) REFERENCES web_users(id) ON DELETE CASCADE
             )
         `);
         await conn.query(`
@@ -923,7 +935,14 @@ app.post('/api/auth/register', registerLimiter, async (req, res) => {
             text: `MCペイをご利用いただきありがとうございます。\n\n以下のリンクをクリックして、アカウント登録を完了させてください。\n\n▼ 登録を完了する\n${verifyUrl}\n\n※有効期限: 30分\n※このメールに心当たりがない場合は、破棄してください。`
         };
 
-        const info = await transporter.sendMail(mailOptions);
+        let info;
+        try {
+            info = await transporter.sendMail(mailOptions);
+        } catch (mailErr) {
+            console.error('[Mail Error] 認証メールを送信できませんでした:', mailErr.message);
+            await conn.query("DELETE FROM email_verifications WHERE email = ?", [email]);
+            return res.status(503).json({ error: MAIL_FAIL_MESSAGE });
+        }
         console.log(`[Mail Success] メール送信完了しました！\n  - To: ${email}\n  - Message-ID: ${info.messageId}\n  - Response: ${info.response}`);
 
         res.json({ success: true, message: "認証用メールを送信しました。メール内のリンクをクリックしてください。" });
@@ -1082,6 +1101,9 @@ app.post('/api/auth/reset-password', resetPasswordLimiter, async (req, res) => {
         if (conn) conn.release();
     }
 });
+
+// Google / Discord でのログイン(メール不要)
+require('./oauth').register(app, { pool, appBaseUrl: APP_BASE_URL, limiter: oauthLimiter, mailConfigured: !!process.env.SMTP_HOST });
 
 // マイクラアカウント連携
 app.post('/api/auth/link', requireAuth, linkLimiter, async (req, res) => {

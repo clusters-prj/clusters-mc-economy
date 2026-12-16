@@ -15,6 +15,18 @@ const VERIFY_ERRORS: Record<string, string> = {
   VERIFY_FAILED: 'メール認証処理中にエラーが発生しました。時間をおいて再度お試しください。',
 }
 
+const OAUTH_ERRORS: Record<string, string> = {
+  denied: 'ログインがキャンセルされました。',
+  state: 'ログインの確認に失敗しました。もう一度やり直してください。',
+  provider: '外部サービスとの通信に失敗しました。時間をおいて再度お試しください。',
+  no_email: 'メールアドレスを取得できませんでした。メールアドレスの共有を許可してください。',
+  unverified: 'そのアカウントのメールアドレスが確認済みではありません。サービス側でメールアドレスを確認してから、もう一度お試しください。',
+  not_enabled: 'この方法は、このサイトでは使えません。',
+  server: 'サーバーでエラーが発生しました。時間をおいて再度お試しください。',
+}
+
+type Providers = { providers: { id: string; label: string }[]; mail: boolean }
+
 const linkCls = 'text-xs font-bold text-violet-300 underline'
 
 export default function Login() {
@@ -26,6 +38,15 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [verifyError, setVerifyError] = useState<{ message: string; code: string } | null>(null)
+  const [oauthError, setOauthError] = useState('')
+  const [cfg, setCfg] = useState<Providers>({ providers: [], mail: true })
+
+  // Google / Discord でのログイン(サーバーで設定されているものだけ出す)
+  useEffect(() => {
+    void api('/api/auth/providers').then(({ data }) => {
+      if (Array.isArray(data.providers)) setCfg({ providers: data.providers, mail: data.mail !== false })
+    })
+  }, [])
 
   useEffect(() => {
     if (!loading && user) navigate('/main', { replace: true })
@@ -35,6 +56,11 @@ export default function Login() {
   useEffect(() => {
     if (search.get('verified') === 'true') {
       void dialogs.alert('メール認証が完了しました！ログインしてください。')
+      window.history.replaceState({}, '', '/login')
+    }
+    const oe = search.get('oauth_error')
+    if (oe) {
+      setOauthError(OAUTH_ERRORS[oe] ?? OAUTH_ERRORS.server)
       window.history.replaceState({}, '', '/login')
     }
     const code = search.get('verify_error_code')
@@ -90,6 +116,8 @@ export default function Login() {
         </Notice>
       )}
 
+      {oauthError && <Notice tone="error">ログインに失敗しました: {oauthError}</Notice>}
+
       {mode === 'login' && (
         <Card>
           <h2 className="mb-4 text-center text-lg font-black">ログイン</h2>
@@ -97,6 +125,20 @@ export default function Login() {
             {emailField}
             {passField()}
             <Btn type="submit" variant="primary" size="lg" disabled={busy}>ログイン</Btn>
+            {cfg.providers.length > 0 && (
+              <div className="flex flex-col gap-2" data-testid="oauth-buttons">
+                <Muted className="text-center">または (初めての方は、アカウントが自動で作られます)</Muted>
+                {cfg.providers.map((p) => (
+                  <a
+                    key={p.id}
+                    href={`/api/auth/oauth/${encodeURIComponent(p.id)}/start`}
+                    className="block rounded-2xl border border-white/20 bg-white/10 px-4 py-3 text-center text-sm font-bold text-white hover:bg-white/20"
+                  >
+                    {p.label} で続ける
+                  </a>
+                ))}
+              </div>
+            )}
             <div className="flex justify-between">
               <button type="button" className={linkCls} onClick={() => setMode('forgot')}>パスワードをお忘れですか？</button>
               <button type="button" className={linkCls} onClick={() => setMode('register')}>新規登録</button>
@@ -111,6 +153,11 @@ export default function Login() {
           <form className="flex flex-col gap-4" onSubmit={(e) => submit(e, 'register')}>
             {emailField}
             {passField('8文字以上')}
+            {!cfg.mail && (
+              <Notice tone="error">
+                このサイトはメール送信が設定されていないため、メールでの登録はできません。{cfg.providers.length > 0 ? 'ログイン画面の「Google / Discord で続ける」を使ってください。' : '管理者に連絡してください。'}
+              </Notice>
+            )}
             <Btn type="submit" variant="primary" size="lg" disabled={busy}>確認メールを送る</Btn>
             <button type="button" className={linkCls} onClick={() => setMode('login')}>ログインに戻る</button>
           </form>

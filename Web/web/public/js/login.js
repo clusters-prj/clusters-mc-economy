@@ -153,6 +153,35 @@ async function initLoginPage() {
         window.history.replaceState({}, document.title, '/login');
     }
 
+    // Google / Discord でのログイン(サーバーで設定されているものだけ出す)
+    const OAUTH_ERRORS = {
+        denied: 'ログインがキャンセルされました。',
+        state: 'ログインの確認に失敗しました。もう一度やり直してください。',
+        provider: '外部サービスとの通信に失敗しました。時間をおいて再度お試しください。',
+        no_email: 'メールアドレスを取得できませんでした。メールアドレスの共有を許可してください。',
+        unverified: 'そのアカウントのメールアドレスが確認済みではありません。サービス側でメールアドレスを確認してから、もう一度お試しください。',
+        not_enabled: 'この方法は、このサイトでは使えません。',
+        server: 'サーバーでエラーが発生しました。時間をおいて再度お試しください。'
+    };
+    const oauthError = urlParams.get('oauth_error');
+    if (oauthError) {
+        document.getElementById('verifyErrorMessage').innerText = 'ログインに失敗しました: ' + (OAUTH_ERRORS[oauthError] || OAUTH_ERRORS.server);
+        document.getElementById('verifyErrorBox').classList.remove('hidden');
+        window.history.replaceState({}, document.title, '/login');
+    }
+    fetch('/api/auth/providers').then((r) => r.json()).then((cfg) => {
+        const box = document.getElementById('oauthButtons');
+        for (const p of cfg.providers || []) {
+            const a = document.createElement('a');
+            a.href = `/api/auth/oauth/${encodeURIComponent(p.id)}/start`;
+            a.textContent = `${p.label} で続ける`;
+            a.className = 'block w-full text-center border border-gray-300 hover:bg-gray-50 text-gray-700 font-bold py-3 rounded-xl text-sm transition';
+            box.appendChild(a);
+        }
+        if ((cfg.providers || []).length > 0) box.classList.remove('hidden');
+        if (!cfg.mail) document.getElementById('mailOffNotice').classList.remove('hidden');
+    }).catch(() => {});
+
     showSection('login');
 }
 

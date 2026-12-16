@@ -29,6 +29,22 @@ docker compose up -d --build
 - 更新: `git pull && docker compose up -d --build`。ログ: `docker compose logs -f web`。
 - 公開するときは、手前に HTTPS のリバースプロキシ(Cloudflare Tunnel / Caddy / nginx など)を置き、`APP_BASE_URL` を公開URLにする。
 
+### ログイン方法(メールなしでも使える)と、最初の管理者
+
+メールでの登録は SMTP 設定(`SMTP_*`)が必要。メールを使わない場合は **Google / Discord でログイン**できる(各社が確認済みと返したメールアドレスだけを信用する)。
+
+1. 各社の管理画面でアプリを作り、クライアントIDとシークレットを `.env` に書く。**リダイレクトURI**に次を登録する(`APP_BASE_URL` と完全に一致させる):
+   - Google (Google Cloud Console → API とサービス → 認証情報 → OAuth クライアント ID「ウェブ アプリケーション」): `<APP_BASE_URL>/api/auth/oauth/google/callback`
+   - Discord (Developer Portal → OAuth2 → Redirects): `<APP_BASE_URL>/api/auth/oauth/discord/callback`
+2. `.env` の `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET` を埋め、`docker compose up -d`。設定したものだけ、ログイン画面にボタンが出る。
+3. **最初の管理者**: `.env` の `ADMIN_EMAILS` に自分のメールアドレスを書いておき、そのメールアドレスの Google / Discord アカウントでログインすれば、管理者になる(`/admin`)。
+4. 外部ログインを使えない場合は、コマンドで作る(メール確認なし):
+   ```bash
+   docker compose exec web node create-admin.js you@example.com        # パスワードは自動生成して表示
+   docker compose exec web node create-admin.js you@example.com 'パスワード8文字以上'
+   ```
+   このメールアドレスも `ADMIN_EMAILS` に入れておくこと(入れ忘れると、コマンドが教えてくれる)。
+
 ## ビルド / 起動(Docker を使わない場合)
 
 ```bash

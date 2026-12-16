@@ -17,6 +17,7 @@
 | `SESSION_SECRET` | 必須 | セッション署名。購入証明書コードの HMAC 鍵も兼ねる |
 | `APP_BASE_URL` | 必須 | 公開 URL（CORS の許可 Origin もここから決まる） |
 | `SMTP_HOST` ほか `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `FROM_EMAIL` | `SMTP_HOST` が必須 | 認証・再設定メール |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET` | - | Google / Discord ログイン（[§1.4](#14-認証アカウント連携)）。両方そろった会社だけ有効。`APP_BASE_URL` が前提 |
 | `ADMIN_EMAILS` | - | 管理者のメールアドレス（カンマ区切り）。管理系 API の `requireAdmin` はこれで判定 |
 | `MINESKIN_API_KEY` | - | スキン署名（mineskin.org）。無くても動くがレート制限が厳しい |
 | `GTM_ID` | - | Google Tag Manager |
@@ -46,7 +47,15 @@
 | `GET /api/auth/verify` | トークン検証で `web_users` を作成 |
 | `POST /api/auth/login` / `logout` | ログイン / ログアウト |
 | `POST /api/auth/forgot-password` / `reset-password` | 再設定（`password_resets`） |
+| `GET /api/auth/providers` | ログイン画面用。有効な外部ログインの一覧と、メール送信が設定されているか（`mail`） |
+| `GET /api/auth/oauth/:provider/start` / `callback` | Google / Discord でのログイン（OAuth 2.0 認可コードフロー、`oauth.js`） |
 | `POST /api/auth/link` | ゲーム内 `/mce link` の 6 桁コードを消費して `account_links` に紐付け |
+
+外部ログインのルール:
+- 各社が **確認済み** と返したメールアドレスだけを信用する（未確認は `oauth_error=unverified` で拒否）。`state` をセッションと照合し、成功時はセッションを作り直す。
+- ユーザーの特定は `web_user_identities`（provider + 各社のユーザーID）→ 無ければ同じメールアドレスの `web_users` に結びつけ → 無ければ新規作成（パスワードは推測不能な値。使うなら「パスワード再設定」）。Discord は `web_users.discord_id` も入る。
+- 管理者は `ADMIN_EMAILS` のメールアドレスで決まる。最初の管理者は、そのメールアドレスで外部ログインするか、`node create-admin.js <メール> [パスワード]` で作る。
+- メール送信に失敗したときの登録は、`503` と案内メッセージを返し、仮登録は残さない。
 
 連携のルール:
 - コードは `link_codes` にあり、有効期限内であること。連携対象の UUID が `mce_balances` に存在すること。

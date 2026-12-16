@@ -37,6 +37,9 @@
                     </p>
                 </div>
                 <button id="submitLogin" class="w-full mce-btn-primary py-3">ログイン</button>
+                <div id="oauthButtons" class="hidden space-y-2 pt-1">
+                    <p class="text-center text-[11px] text-gray-400">または (初めての方は、アカウントが自動で作られます)</p>
+                </div>
                 <p class="text-center text-xs text-gray-500 mt-4">
                     アカウントをお持ちでないですか？ <a href="#" id="toRegister" class="text-brand-600 font-bold hover:underline">新規登録</a>
                 </p>
@@ -55,6 +58,7 @@
                     <input type="password" id="registerPassword" class="w-full border border-gray-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-brand-600" placeholder="••••••••">
                 </div>
                 <button id="submitRegister" class="w-full mce-btn-primary py-3">アカウント作成</button>
+                <p id="mailOffNotice" class="hidden text-center text-[11px] text-red-500 leading-relaxed">このサイトはメール送信が設定されていないため、メールでの登録はできません。ログイン画面の「Google / Discord で続ける」を使ってください。</p>
                 <p class="text-center text-xs text-gray-500 mt-4">
                     既にアカウントをお持ちですか？ <a href="#" id="toLogin" class="text-brand-600 font-bold hover:underline">ログインはこちら</a>
                 </p>
