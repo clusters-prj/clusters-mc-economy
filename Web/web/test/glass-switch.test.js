@@ -167,4 +167,15 @@ describe('Liquid Glass 版の切り替え(実サーバー)', () => {
         assert.equal((await get('/api/v1/wallet/me')).s, 401);
         assert.equal((await get('/api/v1/internal/keys')).s, 403);
     });
+
+    it('/api/site-config の glassAvailable: オンでビルドがあれば true(従来表示から戻るボタンの出し分け)', async () => {
+        const cfg = async () => (await (await fetch(BASE + '/api/site-config', { headers: H })).json()).glassAvailable;
+        assert.equal(await setGlass('true'), 200);
+        assert.equal(await cfg(), true);
+        // 従来表示の Cookie があっても、使えるかどうかは変わらない(だから戻るボタンを出せる)
+        const r = await fetch(BASE + '/api/site-config', { headers: { ...H, Cookie: 'mce_classic=1' } });
+        assert.equal((await r.json()).glassAvailable, true);
+        assert.equal(await setGlass('false'), 200);
+        assert.equal(await cfg(), false);
+    });
 });

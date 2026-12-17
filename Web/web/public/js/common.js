@@ -161,7 +161,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     const link = document.querySelector('[data-community-link]');
     const discord = document.querySelector('[data-discord-link]');
     const currencyEls = document.querySelectorAll('[data-currency-name]');
-    if (!link && !discord && currencyEls.length === 0) return;
+    const glassEls = document.querySelectorAll('[data-glass-switch]');
+    const footer = document.querySelector('.mce-footer');
+    if (!link && !discord && currencyEls.length === 0 && glassEls.length === 0 && !footer) return;
     try {
         const res = await fetch('/api/site-config');
         if (!res.ok) return;
@@ -175,6 +177,18 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (discord && cfg.discordUrl) {
             discord.href = cfg.discordUrl;
             discord.hidden = false;
+        }
+        // ガラス版が使えるなら、従来表示から戻れるようにする(「従来の表示で開く」を押すと1日のあいだ従来表示が続くため)
+        if (cfg.glassAvailable) {
+            glassEls.forEach((el) => { el.hidden = false; });
+            if (footer && !footer.querySelector('[data-glass-footer-link]')) {
+                const a = document.createElement('a');
+                a.href = '/main?classic=0';
+                a.setAttribute('data-glass-footer-link', '');
+                a.textContent = 'ガラス版で開く';
+                a.style.cssText = 'display:block;margin:6px 0;text-decoration:underline;';
+                footer.insertBefore(a, footer.firstChild);
+            }
         }
         // 区切りの「|」は、リンクが2つとも出るときだけ
         const sep = document.querySelector('[data-community-sep]');
