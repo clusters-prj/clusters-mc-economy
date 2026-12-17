@@ -31,7 +31,7 @@ export type GlassTabsProps<T extends string> = {
   orientation?: 'horizontal' | 'vertical'
   /** Submits the selected value under this name with the form around it. */
   name?: string
-  size?: 'sm' | 'md' | 'lg'
+  size?: 'sm' | 'md' | 'lg' | 'nav'
   /** Classes of the selected (resting) pill; its background colour is the lens colour. */
   highlightClassName?: string
   className?: string
@@ -41,6 +41,8 @@ const sizes = {
   sm: 'h-7 px-3 text-xs gap-1.5 [&_svg]:size-3.5',
   md: 'h-8 px-3.5 text-[13px] gap-1.5 [&_svg]:size-4',
   lg: 'h-10 px-4 text-sm gap-2 [&_svg]:size-4',
+  // 画面下のナビ(5つ)用。狭い画面では余白と文字を詰めて、横にはみ出さず収める
+  nav: 'h-8 px-3 text-[13px] gap-1.5 max-[380px]:px-2 max-[380px]:text-xs max-[340px]:px-1.5 max-[340px]:text-[11px] [&_svg]:size-4',
 }
 
 // Outer corners concentric with the pill items (`item half-height + p-1`).
@@ -48,6 +50,7 @@ const stacked = {
   sm: 'rounded-[18px]',
   md: 'rounded-[20px]',
   lg: 'rounded-[24px]',
+  nav: 'rounded-[20px]',
 }
 
 export function GlassTabs<T extends string>({

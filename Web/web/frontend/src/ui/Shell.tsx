@@ -1,9 +1,9 @@
 import { useEffect, type ReactNode } from 'react'
 
-import { GlassTabs } from '@/components/liquid-glass'
+import { GlassCard, GlassTabs } from '@/components/liquid-glass'
 import { goBack, Link, navigate, useLocation } from '@/lib/router'
 import { useSession } from '@/lib/session'
-import { Btn, Card, Muted, useTitle } from './ui'
+import { Btn, Card, GLASS_BLUR, GLASS_OPTICS, GLASS_TINT, Muted, useTitle } from './ui'
 
 const TABS = [
   { value: '/main', label: 'ホーム' },
@@ -151,16 +151,16 @@ export function Shell({ title, children, back, auth = true, nav = auth, wide = f
           className="fixed inset-x-0 bottom-0 z-20 flex justify-center px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
           aria-label="主要ナビゲーション"
         >
-          {/* すりガラス(後ろの文字は、読めないほどぼかす)。画面が狭い/文字が大きい端末では、はみ出さず横にスクロールする */}
-          <div className="max-w-full overflow-x-auto rounded-full border border-white/20 bg-white/[0.07] shadow-lg shadow-black/30 backdrop-blur-2xl backdrop-saturate-150 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {/* ナビ自体もガラス(後ろの文字は、ぼかして曲げるので重ならない)。収まらない端末でも、動かさない */}
+          <GlassCard tint={GLASS_TINT} blur={GLASS_BLUR + 3} optics={GLASS_OPTICS} className="max-w-full rounded-full p-1">
             <GlassTabs<string>
               aria-label="主要ナビゲーション"
-              size="md"
+              size="nav"
               value={tabValue}
               onValueChange={(v) => navigate(v)}
               options={TABS.map((t) => ({ value: t.value, label: t.label }))}
             />
-          </div>
+          </GlassCard>
         </nav>
       )}
     </div>

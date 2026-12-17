@@ -10,8 +10,26 @@ export function useTitle(title: string) {
   }, [title])
 }
 
+// ガラスの見た目(カード・ナビ共通)。既定は暗い色でほぼ覆うので、平らな半透明に見える。
+// 覆いを薄くして、縁で背景を曲げ(bezel)、縁に光の線と色のにじみを足し、鮮やかにする。
+export const GLASS_TINT = 0.3
+export const GLASS_BLUR = 5
+export const GLASS_OPTICS = {
+  bendMode: 'bezel',
+  bendDepth: 0.45,
+  refraction: 2.2,
+  dispersion: 0.55,
+  rimShine: 0.85,
+  saturation: 1.7,
+  borderAlpha: 0.5,
+} as const
+
 export function Card({ className = '', children }: { className?: string; children: ReactNode }) {
-  return <GlassCard className={`w-full p-5 ${className}`}>{children}</GlassCard>
+  return (
+    <GlassCard tint={GLASS_TINT} blur={GLASS_BLUR} optics={GLASS_OPTICS} className={`w-full p-5 ${className}`}>
+      {children}
+    </GlassCard>
+  )
 }
 
 export function Heading({ children, right }: { children: ReactNode; right?: ReactNode }) {
