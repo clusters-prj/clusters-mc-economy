@@ -205,3 +205,21 @@ document.getElementById('createCorpAccountBtn').addEventListener('click', async 
 });
 
 window.mce.onReloadNeeded(loadSettings);
+// テスト連携(開発用・管理者のみ。サーバー側で ENABLE_TEST_LINK=true のときだけ有効)
+(async () => {
+    const box = document.querySelector('[data-test-link]');
+    if (!box) return;
+    const { data: me } = await window.mce.fetchJson('/api/user/me');
+    if (!me || !me.test_link) return;
+    box.hidden = false;
+    box.querySelectorAll('[data-test-link-type]').forEach((btn) => btn.addEventListener('click', async () => {
+        const { data } = await window.mce.fetchJson('/api/admin/test-link', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ type: btn.dataset.testLinkType })
+        });
+        if (!data.success) return alert('発行失敗: ' + data.error);
+        document.getElementById('linkCode').value = data.code;
+        alert(`テスト用プレイヤー「${data.player_name}」(${data.type})を作りました。コード ${data.code} を入力欄に入れました。「連携する」を押してください(${data.expires_in_minutes}分間有効)。`);
+    }));
+})();

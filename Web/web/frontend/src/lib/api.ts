@@ -4,6 +4,8 @@ export type Me = {
   id?: number
   email: string
   is_admin?: boolean
+  /** 開発用: テスト連携を使えるか(サーバーで ENABLE_TEST_LINK=true + 管理者) */
+  test_link?: boolean
   discord_id?: string | null
   accounts?: Account[]
   corporate_accounts?: Account[]

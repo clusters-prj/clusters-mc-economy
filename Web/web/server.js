@@ -1111,6 +1111,42 @@ app.post('/api/auth/reset-password', resetPasswordLimiter, async (req, res) => {
     }
 });
 
+// テスト連携(開発用): Minecraft サーバー(プラグイン)なしで、アカウント連携の流れを試す。
+// 本物の /mce link と同じく、プレイヤーの口座と6桁のコードを作る。あとは、ふつうに連携画面でコードを入れる。
+// 本番で使われないよう、.env の ENABLE_TEST_LINK=true のときだけ有効 + 管理者だけ。
+const TEST_LINK_ENABLED = process.env.ENABLE_TEST_LINK === 'true';
+app.post('/api/admin/test-link', requireAuth, requireAdmin, linkLimiter, async (req, res) => {
+    if (!TEST_LINK_ENABLED) return res.status(404).json({ error: 'テスト連携は無効です(.env の ENABLE_TEST_LINK=true で有効になります)' });
+    const bedrock = req.body && req.body.type === 'bedrock';
+    const initial = req.body && req.body.balance !== undefined ? parseAmount(req.body.balance) : 10000n;
+    if (initial === null || initial < 0n || initial > 1000000n) return res.status(400).json({ error: '初期残高は 0〜1,000,000 の整数で指定してください' });
+
+    const suffix = crypto.randomBytes(2).toString('hex');
+    const uuid = bedrock ? `00000000-0000-0000-${crypto.randomBytes(2).toString('hex')}-${crypto.randomBytes(6).toString('hex')}` : crypto.randomUUID();
+    const playerName = `${bedrock ? '.' : ''}Test${bedrock ? 'Be' : 'Je'}_${suffix}`;
+    let conn;
+    try {
+        conn = await pool.getConnection();
+        await conn.beginTransaction();
+        await conn.query('INSERT INTO mce_balances (uuid, player_name, balance) VALUES (?, ?, ?)', [uuid, playerName, initial]);
+        let code = null;
+        for (let i = 0; i < 10 && !code; i++) {
+            const c = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+            await conn.query('DELETE FROM link_codes WHERE code = ? AND expires_at <= NOW()', [c]);
+            const r = await conn.query('INSERT IGNORE INTO link_codes (code, minecraft_uuid, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 10 MINUTE))', [c, uuid]);
+            if (r.affectedRows === 1) code = c;
+        }
+        if (!code) throw new Error('コードを発行できませんでした');
+        await conn.commit();
+        res.json({ success: true, code, uuid, player_name: playerName, type: bedrock ? 'Bedrock' : 'Java', balance: initial.toString(), expires_in_minutes: 10 });
+    } catch (err) {
+        if (conn) await conn.rollback();
+        sendServerError(res, err);
+    } finally {
+        if (conn) conn.release();
+    }
+});
+
 // Google / Discord でのログイン(メール不要)
 require('./oauth').register(app, { pool, appBaseUrl: APP_BASE_URL, limiter: oauthLimiter, mailConfigured: !!process.env.SMTP_HOST });
 
@@ -1214,6 +1250,8 @@ app.get('/api/user/me', requireAuth, async (req, res) => {
             email: userRows[0].email,
             // 画面に「管理」リンクを出すかの判定にだけ使う。権限の強制は各管理APIの requireAdmin が行う
             is_admin: ADMIN_EMAILS.includes(String(userRows[0].email).toLowerCase()),
+            // 連携画面に「テスト用コードを発行」を出すか(.env の ENABLE_TEST_LINK=true + 管理者のとき)
+            test_link: TEST_LINK_ENABLED && ADMIN_EMAILS.includes(String(userRows[0].email).toLowerCase()),
             discord_id: userRows[0].discord_id,
             accounts: accounts,
             corporate_accounts: corporateAccounts

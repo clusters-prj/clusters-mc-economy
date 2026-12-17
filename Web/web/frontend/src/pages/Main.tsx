@@ -86,7 +86,15 @@ export default function Main() {
 
 export function LinkCard({ onLinked }: { onLinked: () => unknown }) {
   const dialogs = useDialogs()
+  const { user } = useSession()
   const [code, setCode] = useState('')
+  // 開発用のテスト連携: テスト用プレイヤーを作って、コードを入力欄に入れる
+  async function issueTest(type: 'java' | 'bedrock') {
+    const { data } = await api('/api/admin/test-link', { json: { type } })
+    if (!data.success) return void dialogs.alert('発行失敗: ' + data.error)
+    setCode(data.code)
+    await dialogs.alert(`テスト用プレイヤー「${data.player_name}」(${data.type})を作りました。コード ${data.code} を入力欄に入れました。「連携する」を押してください(${data.expires_in_minutes}分間有効)。`)
+  }
   async function submit() {
     const { data } = await api('/api/auth/link', { json: { code } })
     if (data.success) {
@@ -117,6 +125,16 @@ export function LinkCard({ onLinked }: { onLinked: () => unknown }) {
         </div>
         <Btn variant="primary" className="shrink-0 whitespace-nowrap" onClick={submit} disabled={code.length !== 6}>連携する</Btn>
       </div>
+      {user?.test_link && (
+        <div className="mt-4 border-t border-white/10 pt-3" data-testid="test-link">
+          <p className="mb-1 text-xs font-bold text-white/70">テスト連携(開発用・管理者のみ)</p>
+          <p className="mb-2 text-[11px] text-white/50">Minecraft サーバーなしで試せます。テスト用のプレイヤー(残高10,000)を作り、連携コードを入力欄に入れます。</p>
+          <div className="flex flex-wrap gap-2">
+            <Btn size="sm" onClick={() => issueTest('java')}>Java 版で発行</Btn>
+            <Btn size="sm" onClick={() => issueTest('bedrock')}>統合版で発行</Btn>
+          </div>
+        </div>
+      )}
     </Card>
   )
 }
