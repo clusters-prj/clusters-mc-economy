@@ -70,7 +70,7 @@ module.exports = {
         {
             name: 'メイン画面からマイショップへ移れる',
             path: '/main', api: { '/api/shops/mine': () => mine() },
-            run: async (pg) => { await pg.click('text=マイショップ'); await pg.waitForTimeout(500); },
+            run: async (pg) => { await pg.click('text=マイショップ'); await pg.waitForSelector('text=ショップ一覧', { timeout: 8000 }).catch(() => {}); },
             expect: ['ショップ一覧'], after: async (pg) => new URL(pg.url()).pathname === '/shops',
         },
         {

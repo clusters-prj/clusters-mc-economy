@@ -1,12 +1,27 @@
-import { lazy, Suspense, type ComponentType } from 'react'
+import { lazy, Suspense, useDeferredValue, useEffect, useMemo, type ComponentType } from 'react'
 
 import { DialogProvider } from '@/lib/dialogs'
-import { Link, useLocation } from '@/lib/router'
+import { Link, PageLocationCtx, parseLocation, useLocation } from '@/lib/router'
 import { SessionProvider } from '@/lib/session'
-import { Sky } from '@/ui/Shell'
+import { ChromeProvider, PageKeyCtx, Sky } from '@/ui/Shell'
 
 // 画面ごとに分割して読み込む(最初に開く画面だけ取得する)
-const page = (loader: () => Promise<{ default: ComponentType }>) => lazy(loader)
+const loaders: Array<() => Promise<unknown>> = []
+const RELOAD_KEY = 'mce:chunk-reload'
+const page = (loader: () => Promise<{ default: ComponentType }>) => {
+  loaders.push(loader)
+  return lazy(() =>
+    loader().catch((e) => {
+      // 作り直し(デプロイ)で、開きっぱなしのタブが古いファイル名を要求して取れなくなったとき: 1度だけ読み込み直す
+      if (!sessionStorage.getItem(RELOAD_KEY)) {
+        sessionStorage.setItem(RELOAD_KEY, '1')
+        window.location.reload()
+        return new Promise<never>(() => {})
+      }
+      throw e
+    }),
+  )
+}
 
 const ROUTES: Record<string, ReturnType<typeof page>> = {
   '/': page(() => import('./pages/Main')),
@@ -46,13 +61,44 @@ function NotFound() {
 }
 
 function Routes() {
-  const { path } = useLocation()
-  const Page = ROUTES[path]
-  if (!Page) return <NotFound />
+  const live = useLocation() // ここは Provider の外なので、実際のURL
+  // 移動先の画面を読み込む間は、いまの画面を出したままにする(白い画面・枠の消えるちらつきを避ける)
+  const deferredFull = useDeferredValue(live.full)
+  const loc = useMemo(() => parseLocation(deferredFull), [deferredFull])
+  const shown = loc.path
+  const Page = ROUTES[shown]
+  const moving = deferredFull !== live.full
+
+  // 画面の読み込みが成功したら、読み込み直しの目印を消す。あいたあと、他の画面のファイルも先に取っておく(移動が即座になる)
+  useEffect(() => {
+    const t = window.setTimeout(() => sessionStorage.removeItem(RELOAD_KEY), 3000)
+    const idle = (window as unknown as { requestIdleCallback?: (cb: () => void) => void }).requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 1500))
+    idle(() => loaders.forEach((l) => void l().catch(() => {})))
+    return () => window.clearTimeout(t)
+  }, [])
+
   return (
-    <Suspense fallback={<div className="relative min-h-dvh"><Sky /></div>}>
-      <Page />
-    </Suspense>
+    <>
+      {/* 移動の読み込み中だけ出る、上の細い線 */}
+      {moving && <div className="progress-bar" role="progressbar" aria-label="読み込み中" />}
+      {!Page ? (
+        <NotFound />
+      ) : (
+        <PageKeyCtx.Provider value={shown}>
+          <PageLocationCtx.Provider value={loc}>
+          <Suspense
+            fallback={
+              <div className="relative grid min-h-dvh place-items-center text-white">
+                <Sky />
+              </div>
+            }
+          >
+            <Page />
+          </Suspense>
+          </PageLocationCtx.Provider>
+        </PageKeyCtx.Provider>
+      )}
+    </>
   )
 }
 
@@ -60,7 +106,9 @@ export function App() {
   return (
     <SessionProvider>
       <DialogProvider>
-        <Routes />
+        <ChromeProvider>
+          <Routes />
+        </ChromeProvider>
       </DialogProvider>
     </SessionProvider>
   )

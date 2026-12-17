@@ -1,4 +1,5 @@
-import { useEffect, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
 import { GlassCard, GlassTabs } from '@/components/liquid-glass'
 import { goBack, Link, navigate, useLocation } from '@/lib/router'
@@ -76,35 +77,86 @@ type ShellProps = {
   wide?: boolean
 }
 
-/** 一般向け画面の枠: 夜空の背景・ヘッダー・本文・フッター・下部タブ */
-export function Shell({ title, children, back, auth = true, nav = auth, wide = false }: ShellProps) {
-  const { loading, user, logout } = useSession()
-  const { path } = useLocation()
-  useTitle(title)
+// ── 枠(ヘッダー・背景・フッター・下部タブ)は、画面を移っても作り直さず、1つを使い回す ──
+// 各画面は <Shell> で「タイトル・戻る・幅」を枠に伝え、本文だけを枠の中(slot)へ差し込む(portal)。
+// こうしないと、移動のたびにヘッダーやナビが一瞬消えて作り直され、ちらつく。
+type ChromeProps = { title: string; back?: string; auth: boolean; nav: boolean; wide: boolean; gated: boolean }
+type ChromeApi = {
+  slot: HTMLElement | null
+  register: (p: ChromeProps) => void
+  /** Shell が出ている間は枠を残す。戻り値を呼ぶと解除(続けて別の Shell が出なければ枠を消す) */
+  acquire: () => () => void
+}
+const ChromeCtx = createContext<ChromeApi | null>(null)
+/** いま表示している画面の識別(移動中は古い画面のまま。本文のふわっと出る動きを、画面が切り替わった時にだけ行う) */
+export const PageKeyCtx = createContext('')
 
-  useEffect(() => {
-    if (auth && !loading && !user) navigate('/login', { replace: true })
-  }, [auth, loading, user])
+const shallowEqual = (a: ChromeProps | null, b: ChromeProps | null) =>
+  a === b || (!!a && !!b && (Object.keys(a) as (keyof ChromeProps)[]).every((k) => a[k] === b[k]))
 
-  const tabValue = TABS.some((t) => t.value === path) ? path : null
+export function ChromeProvider({ children }: { children: ReactNode }) {
+  const [props, setProps] = useState<ChromeProps | null>(null)
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
+  const active = useRef(0)
+
+  const register = useCallback((p: ChromeProps) => {
+    setProps((prev) => (shallowEqual(prev, p) ? prev : p))
+  }, [])
+  // 画面が切り替わる瞬間は、古い Shell の解除と新しい Shell の取得が続けて起きる。続けて取得されなかったときだけ枠を消す
+  const acquire = useCallback(() => {
+    active.current += 1
+    return () => {
+      active.current -= 1
+      queueMicrotask(() => {
+        if (active.current === 0) setProps(null)
+      })
+    }
+  }, [])
+  const api = useMemo<ChromeApi>(() => ({ slot, register, acquire }), [slot, register, acquire])
 
   return (
-    <div className="relative min-h-dvh text-white">
+    <ChromeCtx.Provider value={api}>
+      {children}
+      {props && <ChromeFrame props={props} setSlot={setSlot} />}
+    </ChromeCtx.Provider>
+  )
+}
+
+function ChromeFrame({ props, setSlot }: { props: ChromeProps; setSlot: (el: HTMLElement | null) => void }) {
+  const { loading, user, logout } = useSession()
+  const { path } = useLocation()
+  const { title, back, auth, nav, wide, gated } = props
+  const tabValue = TABS.some((t) => t.value === path) ? path : null
+  const width = wide ? 'max-w-md md:max-w-5xl' : 'max-w-md md:max-w-3xl'
+
+  // ログインの確認が終わるまで(または未ログインでログイン画面へ飛ばす間)は、背景と「読み込み中」だけ。ホームなどの枠は見せない
+  if (gated) {
+    return (
+      <div className="relative grid min-h-dvh place-items-center text-white">
+        <Sky />
+        <Muted className="relative z-10">読み込み中...</Muted>
+      </div>
+    )
+  }
+
+  return (
+    <div className="relative flex min-h-dvh flex-col text-white">
       <Sky />
       <header className="sticky top-0 z-30 border-b border-white/10 bg-indigo-950/40 backdrop-blur-xl">
-        <div className={`mx-auto flex items-center justify-between gap-2 px-4 py-2.5 ${wide ? 'max-w-md md:max-w-5xl' : 'max-w-md md:max-w-3xl'}`}>
+        {/* 高さは固定(戻るボタンの有無・ボタンの表示で、ヘッダーの大きさが変わらないように) */}
+        <div className={`mx-auto flex h-14 items-center justify-between gap-2 px-4 ${width}`}>
           <div className="flex min-w-0 items-center gap-1">
             {back && (
               <button
                 aria-label="戻る"
                 onClick={() => goBack(back)}
-                className="-ml-2 inline-flex h-11 w-11 items-center justify-center rounded-xl text-2xl leading-none text-white/80 active:bg-white/10"
+                className="-ml-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-2xl leading-none text-white/80 active:bg-white/10"
               >
                 ←
               </button>
             )}
             {back ? (
-              <h1 className="whitespace-nowrap truncate text-lg font-black">{title}</h1>
+              <h1 className="truncate whitespace-nowrap text-lg font-black">{title}</h1>
             ) : (
               <Link to="/main" className="flex items-center gap-2 whitespace-nowrap text-xl font-black tracking-tight">
                 <span className="rounded-lg bg-violet-500 px-2 py-0.5 shadow-lg shadow-violet-900/50">MC</span>
@@ -112,7 +164,7 @@ export function Shell({ title, children, back, auth = true, nav = auth, wide = f
               </Link>
             )}
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5">
             {user?.is_admin && (
               <Btn size="sm" onClick={() => navigate('/admin')}>
                 管理
@@ -140,9 +192,7 @@ export function Shell({ title, children, back, auth = true, nav = auth, wide = f
         </div>
       </header>
 
-      <main className={`relative z-10 mx-auto flex w-full flex-col gap-5 px-4 py-6 ${wide ? 'max-w-md md:max-w-5xl' : 'max-w-md md:max-w-3xl'}`}>
-        {auth && (loading || !user) ? <Muted className="py-10 text-center">読み込み中...</Muted> : children}
-      </main>
+      <main ref={setSlot} className={`relative z-10 mx-auto w-full flex-1 px-4 py-6 ${width}`} />
 
       <Footer />
 
@@ -167,6 +217,33 @@ export function Shell({ title, children, back, auth = true, nav = auth, wide = f
   )
 }
 
+/** 一般向け画面の枠。ヘッダー・背景・フッター・下部タブは、画面を移っても使い回す(ChromeProvider)。ここでは本文だけを渡す */
+export function Shell({ title, children, back, auth = true, nav = auth, wide = false }: ShellProps) {
+  const chrome = useContext(ChromeCtx)
+  const pageKey = useContext(PageKeyCtx)
+  const { loading, user } = useSession()
+  useTitle(title)
+  const gated = auth && (loading || !user)
+
+  useEffect(() => {
+    if (auth && !loading && !user) navigate('/login', { replace: true })
+  }, [auth, loading, user])
+
+  // 描画の前に、タイトルや幅を枠へ伝える(伝え終わる前の枠を一瞬でも見せない)
+  useLayoutEffect(() => {
+    chrome?.register({ title, back, auth, nav, wide, gated })
+  }, [chrome?.register, title, back, auth, nav, wide, gated]) // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => chrome?.acquire(), []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!chrome?.slot || gated) return null
+  return createPortal(
+    <div key={pageKey} className="page-enter flex flex-col gap-5">
+      {children}
+    </div>,
+    chrome.slot,
+  )
+}
+
 /** 管理画面の枠: 専用ナビ(横スクロール)つき。管理者以外には入れない */
 export function AdminShell({ title, children, wide = true }: { title: string; children: ReactNode; wide?: boolean }) {
   const { loading, user, logout } = useSession()
@@ -178,11 +255,20 @@ export function AdminShell({ title, children, wide = true }: { title: string; ch
   }, [loading, user])
 
   const width = wide ? 'max-w-md md:max-w-5xl' : 'max-w-md md:max-w-3xl'
+  // ログインの確認が終わるまで(未ログインなら、ログイン画面へ飛ばす間)は、管理画面の枠を見せない
+  if (loading || !user) {
+    return (
+      <div className="relative grid min-h-dvh place-items-center text-white">
+        <Sky />
+        <Muted className="relative z-10">読み込み中...</Muted>
+      </div>
+    )
+  }
   return (
     <div className="relative min-h-dvh text-white">
       <Sky />
       <header className="sticky top-0 z-30 border-b border-white/10 bg-indigo-950/40 backdrop-blur-xl">
-        <div className={`mx-auto flex items-center justify-between gap-2 px-4 py-2.5 ${width}`}>
+        <div className={`mx-auto flex h-14 items-center justify-between gap-2 px-4 ${width}`}>
           <div className="flex min-w-0 items-center gap-1">
             <button
               aria-label="戻る"

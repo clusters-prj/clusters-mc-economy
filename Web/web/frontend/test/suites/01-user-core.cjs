@@ -14,6 +14,22 @@ module.exports={api:{},narrow:true,tests:[
  {name:'メイン(未連携): 連携コードの入力欄とボタンが画面内に収まる',path:'/main',api:{'/api/user/me':()=>({id:9,email:'new@example.com',is_admin:false,accounts:[],corporate_accounts:[]})},expect:['マイクラアカウントが連携されていません','連携する'],shot:'s1-main-unlinked',run:async pg=>{await pg.evaluate(()=>window.scrollTo(0,400));await pg.waitForTimeout(300);}},
  {name:'テスト連携(管理者・有効時): 発行するとコードが入力欄に入る',path:'/main',api:{'/api/user/me':()=>({id:9,email:'a@example.com',is_admin:true,test_link:true,accounts:[],corporate_accounts:[]}),'POST /api/admin/test-link':()=>({success:true,code:'123456',uuid:'u',player_name:'TestJe_ab12',type:'Java',balance:'10000',expires_in_minutes:10})},expect:['テスト連携(開発用・管理者のみ)','Java 版で発行','統合版で発行'],run:async pg=>{await pg.click('text=Java 版で発行');await pg.waitForTimeout(400);},after:async pg=>(await pg.evaluate(()=>document.body.innerText)).includes('TestJe_ab12')},
  {name:'テスト連携: 無効なら出ない',path:'/main',api:{'/api/user/me':()=>({id:9,email:'a@example.com',is_admin:true,accounts:[],corporate_accounts:[]})},expect:['連携する'],absent:['テスト連携']},
+ {name:'画面移動: ヘッダーとナビは作り直さず使い回す(高さも変わらない)',path:'/main',run:async pg=>{
+   await pg.evaluate(()=>{document.querySelector('header').dataset.mark='x';document.querySelector('nav').dataset.mark='y';});
+   pg._h0=await pg.evaluate(()=>document.querySelector('header').getBoundingClientRect().height);
+   await pg.click('nav >> text=履歴');await pg.waitForTimeout(700);
+   pg._same=await pg.evaluate(()=>document.querySelector('header')?.dataset.mark==='x'&&document.querySelector('nav')?.dataset.mark==='y');
+   pg._h1=await pg.evaluate(()=>document.querySelector('header').getBoundingClientRect().height);
+   await pg.click('text=設定');await pg.waitForTimeout(700); // 戻るボタンのある画面
+   pg._h2=await pg.evaluate(()=>document.querySelector('header').getBoundingClientRect().height);
+ },expect:['設定'],after:async pg=>pg._same===true&&pg._h0===pg._h1&&pg._h1===pg._h2&&new URL(pg.url()).pathname==='/settings'},
+ {name:'ログイン前: 確認が終わるまで、ホームの枠(ヘッダー・ナビ)を見せない',path:'/login',api:{'/api/user/me':()=>({__status:401,body:{}})},run:async(pg,{base})=>{
+   await pg.route('**/api/user/me',async r=>{await new Promise(x=>setTimeout(x,2500));await r.fulfill({status:401,json:{}});});
+   await pg.goto(base+'/main',{waitUntil:'domcontentloaded'});await pg.waitForTimeout(900);
+   pg._snap=await pg.evaluate(()=>document.body.innerText);
+   pg._hasHeader=await pg.evaluate(()=>!!document.querySelector('header')||!!document.querySelector('nav'));
+   await pg.waitForTimeout(2600);
+ },after:async pg=>pg._snap.includes('読み込み中')&&!/ホーム|履歴|お金を送る|設定|管理/.test(pg._snap)&&pg._hasHeader===false&&new URL(pg.url()).pathname==='/login'},
  {name:'パスワード再設定(トークンなし)',path:'/reset-password',api:{'/api/user/me':()=>({__status:401,body:{}})},expect:['リンクが無効です','不正です']},
  {name:'パスワード再設定フォーム',path:'/reset-password?token=abc',api:{'/api/user/me':()=>({__status:401,body:{}})},expect:['新しいパスワードを設定','パスワードを更新する']},
  {name:'履歴',path:'/history',expect:['履歴','Player0','個人送金','さらに読み込む','入金'],shot:'s1-history',run:async pg=>{await pg.click('text=Player1');await pg.waitForTimeout(300);},after:async pg=>(await pg.evaluate(()=>document.body.innerText)).includes('取引の詳細')},

@@ -134,7 +134,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         const mineU = await pg.evaluate(() => fetch('/api/shops/mine?days=30').then((r) => r.json()));
         ok(mineU.shops.length === 1 && mineU.summary.revenue === '200' && mineU.summary.sales === 1, 'ショップ: 売上はショップ販売だけ(送金100円は数えない): ' + mineU.summary.revenue);
         await pg.goto(BASE + '/admin/shops', { waitUntil: 'networkidle' }); await pg.waitForTimeout(800);
-        ok((await text()).includes('管理者権限がありません'), 'ショップ(全体)は一般ユーザーには見せない');
+        ok(pathOf() === '/main' && !(await text()).includes('ショップ(全体)'), 'ショップ(全体)は一般ユーザーには見せない(サーバーが /main へ転送)');
         ok((await pg.evaluate(() => fetch('/api/admin/shops').then((r) => r.status))) === 403, 'ショップ(全体)のAPIは一般ユーザーに403');
         await pg.goto(BASE + '/marketplace', { waitUntil: 'networkidle' }); await pg.waitForTimeout(700);
         await pg.click('text=テスト画像'); await pg.waitForTimeout(900);

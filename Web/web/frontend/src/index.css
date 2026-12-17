@@ -67,3 +67,50 @@ input[type="file"]::file-selector-button {
   font-weight: 700;
   cursor: pointer;
 }
+
+/* 画面が切り替わったときの、本文のふわっと出る動き(位置は動かさない: ガラスは背景を写し取るので、ずれると屈折がずれる) */
+@keyframes page-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.page-enter {
+  animation: page-in 0.22s ease-out both;
+}
+
+/* 画面の読み込み中に、上に出る細い線(行ったり来たり) */
+@keyframes progress-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(250%);
+  }
+}
+.progress-bar {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 60;
+  height: 3px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.progress-bar::after {
+  content: "";
+  display: block;
+  width: 40%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, #a78bfa, #38bdf8);
+  animation: progress-slide 0.9s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-enter,
+  .progress-bar::after {
+    animation: none;
+  }
+}

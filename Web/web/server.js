@@ -115,6 +115,26 @@ app.use('/api/v1', require('./ext-api'));
 
 // ==========================================
 // Liquid Glass 版(frontend/ をビルドした glass-dist/)
+// (ページの関門がログイン情報を見るので、ページを返す処理より前に置く)
+// セッションの設定
+app.use(session({
+    store: new FileStore({
+        path: path.join(__dirname, 'sessions'),
+        ttl: 60 * 60 * 24,
+        retries: 0,
+        logFn: () => {}
+    }),
+    secret: process.env.SESSION_SECRET,
+    resave: false,
+    saveUninitialized: false,
+    cookie: {
+        secure: 'auto', // HTTPS(プロキシの X-Forwarded-Proto 含む)のときだけ Secure。http://localhost の確認でもログインできるように
+        httpOnly: true,
+        sameSite: "lax",
+        maxAge: 1000 * 60 * 60 * 24
+    }
+}));
+
 // ==========================================
 // 管理画面の設定 web.glass_ui(既定オフ)で、サイト全体を切り替える。
 //  - オン: GLASS_PAGES の各URLが、転送せずにガラス版(SPA)を返す。URLは変わらない。JS/CSS は /glass/assets/ から
@@ -144,9 +164,25 @@ const sendGlassIndex = (res) => {
     res.sendFile(path.join(GLASS_DIR, 'index.html'));
 };
 // 静的配信(public/index.html = /login への転送)より先に、トップ(/)を処理する
-app.get('/', (req, res, next) => (useGlass(req) ? sendGlassIndex(res) : next()));
-// 従来の各ページのルート(下のほうにある)より先に評価されるよう、ここで SPA を返す。無効・未配置なら次のルート(従来ページ)へ進む
-app.get(GLASS_PAGES, (req, res, next) => (useGlass(req) ? sendGlassIndex(res) : next()));
+// ページを開く前の関門(ガラス版・従来版どちらも)。画面の中身を一瞬でも見せないよう、サーバー側で決める:
+//  - ログインが要るページを、未ログインで開いたら /login へ
+//  - 管理画面を、管理者でない人が開いたら /main へ
+const PUBLIC_PAGES = new Set(['/login', '/reset-password', '/marketplace', '/marketplace-item', '/marketplace-verify']);
+const isAdminPage = (p) => p === '/admin' || p.startsWith('/admin/') || ['/arena-admin', '/build-admin', '/tool-admin'].includes(p);
+const pageGate = async (req, res, next) => {
+    try {
+        const p = req.path.length > 1 ? req.path.replace(/\/+$/, '') : req.path;
+        if (PUBLIC_PAGES.has(p)) return next();
+        if (!req.session || !req.session.webUserId) return res.redirect('/login');
+        if (isAdminPage(p) && !(await isAdminSession(req))) return res.redirect('/main');
+        next();
+    } catch (e) {
+        next(e);
+    }
+};
+app.get('/', (req, res, next) => (useGlass(req) ? pageGate(req, res, () => sendGlassIndex(res)) : next()));
+// 従来の各ページのルート(下のほうにある)より先に評価されるよう、ここで関門と SPA を返す。無効・未配置なら次のルート(従来ページ)へ進む
+app.get(GLASS_PAGES, pageGate, (req, res, next) => (useGlass(req) ? sendGlassIndex(res) : next()));
 
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -201,24 +237,6 @@ app.use((req, res, next) => {
     next();
 });
 
-// セッションの設定
-app.use(session({
-    store: new FileStore({
-        path: path.join(__dirname, 'sessions'),
-        ttl: 60 * 60 * 24,
-        retries: 0,
-        logFn: () => {}
-    }),
-    secret: process.env.SESSION_SECRET,
-    resave: false,
-    saveUninitialized: false,
-    cookie: {
-        secure: 'auto', // HTTPS(プロキシの X-Forwarded-Proto 含む)のときだけ Secure。http://localhost の確認でもログインできるように
-        httpOnly: true,
-        sameSite: "lax",
-        maxAge: 1000 * 60 * 60 * 24
-    }
-}));
 
 // 金額パース用ヘルパー
 // BigInt() は "abc" や undefined、"1.5" を渡すと例外を投げるため、

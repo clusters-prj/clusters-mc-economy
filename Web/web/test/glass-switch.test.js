@@ -99,10 +99,28 @@ describe('Liquid Glass 版の切り替え(実サーバー)', () => {
 
     it('オン: / と全ページが、転送せずにガラス版(SPA)を返す', async () => {
         assert.equal(await setGlass('true'), 200);
-        assert.ok(isGlass(await get('/')));
-        assert.equal((await get('/')).s, 200);
-        for (const p of PAGES) assert.ok(isGlass(await get(p, user)), `${p} がガラス版を返す`);
-        assert.equal((await get('/main')).s, 200, '転送ではなく直接返す');
+        assert.ok(isGlass(await get('/', user)));
+        assert.equal((await get('/', user)).s, 200);
+        for (const p of PAGES) assert.ok(isGlass(await get(p, admin)), `${p} がガラス版を返す`); // 管理者はどのページも開ける
+        assert.equal((await get('/main', user)).s, 200, '転送ではなく直接返す');
+    });
+
+    it('関門: 未ログインで保護されたページを開くと /login へ。管理画面は管理者だけ(画面の中身を一瞬も見せない)', async () => {
+        const redirected = (r, to) => r.s === 302 && r.loc === to;
+        for (const p of ['/', '/main', '/history', '/settings', '/pet-shop', '/arena', '/shops', '/admin', '/admin/settings', '/tool-admin']) {
+            assert.ok(redirected(await get(p), '/login'), `未ログインの ${p} は /login へ`);
+        }
+        for (const p of ['/login', '/reset-password', '/marketplace', '/marketplace-item', '/marketplace-verify']) {
+            assert.ok(isGlass(await get(p)), `${p} はログイン前でも開ける`);
+        }
+        for (const p of ['/admin', '/admin/government', '/admin/shops', '/admin/settings', '/arena-admin', '/build-admin', '/tool-admin']) {
+            assert.ok(redirected(await get(p, user), '/main'), `一般ユーザーの ${p} は /main へ`);
+            assert.ok(isGlass(await get(p, admin)), `管理者の ${p} は開ける`);
+        }
+        assert.ok(isGlass(await get('/main', user)), 'ログイン済みは開ける');
+        // 従来表示でも同じ(?classic=1 や Cookie があっても、関門は通る)
+        assert.ok(redirected(await get('/main?classic=1'), '/login'));
+        assert.ok(redirected(await get('/admin?classic=1', user), '/main'));
     });
 
     it('オン: 設計図プレビューと API 仕様書は従来ページのまま', async () => {
@@ -136,7 +154,7 @@ describe('Liquid Glass 版の切り替え(実サーバー)', () => {
         } finally {
             fs.renameSync(GLASS_DIR + '.off', GLASS_DIR);
         }
-        assert.ok(isGlass(await get('/')));
+        assert.ok(isGlass(await get('/', user)));
     });
 
     it('オフに戻す', async () => {
