@@ -101,7 +101,7 @@ public class CommandManager implements CommandExecutor, TabCompleter {
         if (args.length < 3) {
             sender.sendMessage(MiniMessage.miniMessage().deserialize(
                     plugin.getConfigManager().getMessagePrefix() + 
-                    "<red>使用方法: /mce pay <プレイヤー名> <金額>"));
+                    "<red>使用方法: " + CommandNames.slashOf("mce") + " pay <プレイヤー名> <金額>"));
             return true;
         }
 
@@ -176,7 +176,7 @@ public class CommandManager implements CommandExecutor, TabCompleter {
         if (args.length < 3) {
             sender.sendMessage(MiniMessage.miniMessage().deserialize(
                     plugin.getConfigManager().getMessagePrefix() + 
-                    "<red>使用方法: /mceadmin give <プレイヤー名> <金額>"));
+                    "<red>使用方法: " + CommandNames.slashOf("mceadmin") + " give <プレイヤー名> <金額>"));
             return true;
         }
 
@@ -240,7 +240,7 @@ public class CommandManager implements CommandExecutor, TabCompleter {
         if (args.length < 3) {
             sender.sendMessage(MiniMessage.miniMessage().deserialize(
                     plugin.getConfigManager().getMessagePrefix() + 
-                    "<red>使用方法: /mceadmin take <プレイヤー名> <金額>"));
+                    "<red>使用方法: " + CommandNames.slashOf("mceadmin") + " take <プレイヤー名> <金額>"));
             return true;
         }
 
@@ -304,7 +304,7 @@ public class CommandManager implements CommandExecutor, TabCompleter {
         if (args.length < 3) {
             sender.sendMessage(MiniMessage.miniMessage().deserialize(
                     plugin.getConfigManager().getMessagePrefix() + 
-                    "<red>使用方法: /mceadmin set <プレイヤー名> <金額>"));
+                    "<red>使用方法: " + CommandNames.slashOf("mceadmin") + " set <プレイヤー名> <金額>"));
             return true;
         }
 
@@ -423,15 +423,15 @@ public class CommandManager implements CommandExecutor, TabCompleter {
      */
     private boolean handleHelp(org.bukkit.command.CommandSender sender) {
         sender.sendMessage(MiniMessage.miniMessage().deserialize("<aqua>=== Clusters MC Economy ヘルプ ==="));
-        sender.sendMessage(MiniMessage.miniMessage().deserialize("<green>/mce bal<reset> - 残高確認"));
-        sender.sendMessage(MiniMessage.miniMessage().deserialize("<green>/mce pay <プレイヤー> <金額><reset> - 送金"));
-        sender.sendMessage(MiniMessage.miniMessage().deserialize("<green>/mce link<reset> - Webアカウント連携コードの発行"));
+        sender.sendMessage(MiniMessage.miniMessage().deserialize("<green>" + CommandNames.slashOf("mce") + " bal<reset> - 残高確認"));
+        sender.sendMessage(MiniMessage.miniMessage().deserialize("<green>" + CommandNames.slashOf("mce") + " pay <プレイヤー> <金額><reset> - 送金"));
+        sender.sendMessage(MiniMessage.miniMessage().deserialize("<green>" + CommandNames.slashOf("mce") + " link<reset> - Webアカウント連携コードの発行"));
         
         if (sender.hasPermission("mce.admin")) {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize("<red>/mceadmin give <プレイヤー> <金額><reset> - 付与(管理者)"));
-            sender.sendMessage(MiniMessage.miniMessage().deserialize("<red>/mceadmin take <プレイヤー> <金額><reset> - 没収(管理者)"));
-            sender.sendMessage(MiniMessage.miniMessage().deserialize("<red>/mceadmin set <プレイヤー> <金額><reset> - 設定(管理者)"));
-            sender.sendMessage(MiniMessage.miniMessage().deserialize("<red>/mceadmin reload<reset> - リロード(管理者)"));
+            sender.sendMessage(MiniMessage.miniMessage().deserialize("<red>" + CommandNames.slashOf("mceadmin") + " give <プレイヤー> <金額><reset> - 付与(管理者)"));
+            sender.sendMessage(MiniMessage.miniMessage().deserialize("<red>" + CommandNames.slashOf("mceadmin") + " take <プレイヤー> <金額><reset> - 没収(管理者)"));
+            sender.sendMessage(MiniMessage.miniMessage().deserialize("<red>" + CommandNames.slashOf("mceadmin") + " set <プレイヤー> <金額><reset> - 設定(管理者)"));
+            sender.sendMessage(MiniMessage.miniMessage().deserialize("<red>" + CommandNames.slashOf("mceadmin") + " reload<reset> - リロード(管理者)"));
         }
         return true;
     }
@@ -443,12 +443,12 @@ public class CommandManager implements CommandExecutor, TabCompleter {
 
         // 1つ目の引数の補完
         if (args.length == 1) {
-            if (command.getName().equalsIgnoreCase("mce")) {
+            if (plugin.getCommandNames().keyOf(command).equals("mce")) {
                 completions.add("balance");
                 completions.add("pay");
                 completions.add("link");
                 completions.add("help");
-            } else if (command.getName().equalsIgnoreCase("mceadmin")) {
+            } else if (plugin.getCommandNames().keyOf(command).equals("mceadmin")) {
                 if (sender.hasPermission("mce.admin")) {
                     completions.add("give");
                     completions.add("take");

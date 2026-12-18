@@ -10,7 +10,7 @@ export type Me = {
   accounts?: Account[]
   corporate_accounts?: Account[]
 }
-export type SiteConfig = { communityUrl: string; communityName: string; discordUrl: string; currencyName: string }
+export type SiteConfig = { communityUrl: string; communityName: string; discordUrl: string; currencyName: string; linkCommand: string }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Json = any

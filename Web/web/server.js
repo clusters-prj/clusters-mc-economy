@@ -194,6 +194,7 @@ app.get('/api/site-config', (req, res) => {
         communityName: settings.get('web.community_name'),
         discordUrl: /^https?:\/\//i.test(settings.get('web.discord_url')) ? settings.get('web.discord_url') : '',
         currencyName: settings.get('currency.name'),
+        linkCommand: settings.get('account_link.link_command'),
         // ガラス版を使える状態か(従来表示の画面に「ガラス版で開く」を出すかどうか)。Cookie に関係なく、設定とビルドの有無で決まる
         glassAvailable: glassEnabled() && glassBuilt()
     });

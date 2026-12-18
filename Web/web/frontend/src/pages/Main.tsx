@@ -86,7 +86,7 @@ export default function Main() {
 
 export function LinkCard({ onLinked }: { onLinked: () => unknown }) {
   const dialogs = useDialogs()
-  const { user } = useSession()
+  const { user, site } = useSession()
   const [code, setCode] = useState('')
   // 開発用のテスト連携: テスト用プレイヤーを作って、コードを入力欄に入れる
   async function issueTest(type: 'java' | 'bedrock') {
@@ -107,7 +107,7 @@ export function LinkCard({ onLinked }: { onLinked: () => unknown }) {
     <Card>
       <Notice tone="warn">マイクラアカウントが連携されていません</Notice>
       <p className="mt-3 text-xs text-white/80">
-        ゲーム内で <code className="rounded bg-white/15 px-1.5 py-0.5 font-mono font-bold text-violet-200">/mce link</code> を実行し、表示された6桁のコードを入力してください。
+        ゲーム内で <code className="rounded bg-white/15 px-1.5 py-0.5 font-mono font-bold text-violet-200">{site.linkCommand}</code> を実行し、表示された6桁のコードを入力してください。
       </p>
       <div className="mt-3 flex gap-2">
         {/* min-w-0: 入力欄が縮めないと、ボタンが画面の外へ押し出される */}

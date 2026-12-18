@@ -3,6 +3,7 @@ package com.clustersprj.mceconomy;
 import com.clustersprj.mceconomy.arena.ArenaManager;
 import com.clustersprj.mceconomy.build.BuildRewardManager;
 import com.clustersprj.mceconomy.command.CommandManager;
+import com.clustersprj.mceconomy.command.CommandNames;
 import com.clustersprj.mceconomy.command.GovernmentCommand;
 import com.clustersprj.mceconomy.command.ShopCommand;
 import com.clustersprj.mceconomy.command.SkinCommand;
@@ -33,6 +34,7 @@ public class MCEconomy extends JavaPlugin {
     private DatabaseManager databaseManager;
     private EconomyManager economyManager; // 追加
     private CommandManager commandManager;
+    private CommandNames commandNames;
     private ShopManager shopManager; // 追加
     private GovernmentManager governmentManager;
     private LinkManager linkManager; // 追加
@@ -77,6 +79,7 @@ public class MCEconomy extends JavaPlugin {
             getLogger().info("✓ 経済システムを初期化しました");
 
             // Command registration
+            this.commandNames = new CommandNames(this);
             this.commandManager = new CommandManager(this);
             commandManager.registerCommands();
             getLogger().info("✓ コマンドを登録しました");
@@ -148,6 +151,9 @@ public class MCEconomy extends JavaPlugin {
             getServer().getPluginManager().registerEvents(new ToolPermissionListener(this), this); // ツール所有権限の付与
             getLogger().info("✓ イベントリスナーを登録しました");
 
+            // コマンド名・別名を config.yml(commands)に合わせる。Executor を設定し終えたあとに行う(名前を変えると getCommand(キー) では引けなくなる)
+            commandNames.apply();
+
             getLogger().info("===================================");
             getLogger().info("Clusters MC Economy が有効になりました");
             getLogger().info("===================================");
@@ -199,6 +205,10 @@ public class MCEconomy extends JavaPlugin {
 
     public ShopManager getShopManager() { // 追加
         return shopManager;
+    }
+
+    public CommandNames getCommandNames() {
+        return commandNames;
     }
 
     public CommandManager getCommandManager() {

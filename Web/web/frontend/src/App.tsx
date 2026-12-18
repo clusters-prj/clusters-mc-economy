@@ -74,6 +74,8 @@ type ViewTransitionDoc = Document & { startViewTransition?: (cb: () => void) => 
 const canTransition = () =>
   typeof document !== 'undefined' && !!(document as ViewTransitionDoc).startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
+let swapSeq = 0
+
 /** 画面の入れ替えを、動き(View Transitions)つきで行う。対応していない端末では、そのまま入れ替える(本文のふわっと出る動きだけ) */
 function swap(update: () => void, dir: string) {
   const doc = document as ViewTransitionDoc
@@ -82,12 +84,21 @@ function swap(update: () => void, dir: string) {
     applyNavScroll()
     return
   }
-  document.documentElement.dataset.navDir = dir
+  const root = document.documentElement
+  const id = String(++swapSeq)
+  root.dataset.navDir = dir
+  root.dataset.navId = id
   const vt = doc.startViewTransition!(() => {
     flushSync(update) // 新しい画面を、この中で確実に描画し終える
     applyNavScroll()
   })
-  void vt.finished.finally(() => delete document.documentElement.dataset.navDir)
+  // 素早く続けて移動したとき、前の移動の終了処理が、次の移動の向きの指定を消さないように、自分の指定だけを消す
+  void vt.finished.finally(() => {
+    if (root.dataset.navId === id) {
+      delete root.dataset.navDir
+      delete root.dataset.navId
+    }
+  })
 }
 
 /** 動きの向き。進む=左へ、戻る=右へ。下のタブどうしは、並びの順で左右。リダイレクトは重ねて消すだけ */

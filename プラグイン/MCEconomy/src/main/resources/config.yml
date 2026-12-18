@@ -148,3 +148,30 @@ account_link:
   # 連携先WebサイトのURL（/mce link の案内メッセージ用。空欄なら URL は案内に出さない）
   # ※ 共有設定(Web管理画面 /admin/settings の account_link.website_url)があればそちらが優先されます
   website_url: ""
+
+# コマンド名の設定
+# コマンド名を変えると、元の名前は使えなくなる(別名を残せば、その名前では使える)。
+# キー(mce / mceadmin / shop / mcgovernment / skin / tools)は内部の名前なので、変えないこと。
+#   name   : 実際に打つ名前(スラッシュは付けない)。半角の小文字の英数字と _ - だけ、32文字まで
+#   aliases: 別名のリスト。名前・別名は、コマンドどうしで重複させないこと
+# ※ 反映には、サーバーの再起動が必要(/mce reload では変わりません)
+# ※ 名前を変えたら、Web管理画面(/admin/settings)の「連携コマンド」(account_link.link_command)も、合わせて変えてください
+commands:
+  mce:
+    name: mce
+    aliases: [economy]
+  mceadmin:
+    name: mceadmin
+    aliases: []
+  shop:
+    name: shop
+    aliases: [s]
+  mcgovernment:
+    name: mcgovernment
+    aliases: [mcgov, gov]
+  skin:
+    name: skin
+    aliases: []
+  tools:
+    name: tools
+    aliases: []

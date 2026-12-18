@@ -34,12 +34,13 @@ module.exports={api:{},narrow:true,tests:[
    await pg.evaluate(()=>{window.__vt=[];const orig=document.startViewTransition.bind(document);
      document.startViewTransition=(cb)=>{const vt=orig(cb);const dir=document.documentElement.dataset.navDir;
        vt.ready.then(()=>{const cs=(p)=>getComputedStyle(document.documentElement,p).animationName;window.__vt.push({dir,new:cs('::view-transition-new(page)'),old:cs('::view-transition-old(page)')});}).catch(()=>{});return vt;};});
-   await pg.click('nav >> text=履歴');await pg.waitForTimeout(900);
-   await pg.goBack();await pg.waitForTimeout(900);
+   await pg.click('nav >> text=履歴');await pg.waitForFunction(()=>window.__vt.length>=1,null,{timeout:8000}).catch(()=>{});await pg.waitForTimeout(500);
+   await pg.goBack();await pg.waitForFunction(()=>window.__vt.length>=2,null,{timeout:8000}).catch(()=>{});await pg.waitForTimeout(500);
    pg._r=await pg.evaluate(()=>({vt:window.__vt,header:getComputedStyle(document.querySelector('header')).viewTransitionName,nav:getComputedStyle(document.querySelector('nav')).viewTransitionName,page:getComputedStyle(document.querySelector('main')).viewTransitionName,on:document.documentElement.dataset.vt}));
  },expect:['現在の総残高'],after:async pg=>{const r=pg._r;const f=(d)=>r.vt.find((x)=>x.dir===d)||{};
    return r.on==='1'&&f('tab-next').new==='vt-in-from-right'&&f('tab-next').old==='vt-out-left'&&f('back').new==='vt-in-from-left'&&f('back').old==='vt-out-right'
      &&r.header==='chrome-header'&&r.nav==='chrome-nav'&&r.page==='page'&&new URL(pg.url()).pathname==='/main';}},
+ {name:'連携の案内: 設定した連携コマンドを表示する',path:'/main',api:{'/api/user/me':()=>({id:9,email:'new@example.com',is_admin:false,accounts:[],corporate_accounts:[]}),'/api/site-config':()=>({currencyName:'円',communityUrl:'',communityName:'',discordUrl:'',linkCommand:'/money link'})},expect:['/money link'],absent:['/mce link']},
  {name:'パスワード再設定(トークンなし)',path:'/reset-password',api:{'/api/user/me':()=>({__status:401,body:{}})},expect:['リンクが無効です','不正です']},
  {name:'パスワード再設定フォーム',path:'/reset-password?token=abc',api:{'/api/user/me':()=>({__status:401,body:{}})},expect:['新しいパスワードを設定','パスワードを更新する']},
  {name:'履歴',path:'/history',expect:['履歴','Player0','個人送金','さらに読み込む','入金'],shot:'s1-history',run:async pg=>{await pg.click('text=Player1');await pg.waitForTimeout(300);},after:async pg=>(await pg.evaluate(()=>document.body.innerText)).includes('取引の詳細')},

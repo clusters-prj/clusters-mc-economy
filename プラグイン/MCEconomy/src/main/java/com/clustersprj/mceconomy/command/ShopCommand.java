@@ -64,7 +64,7 @@ public class ShopCommand implements CommandExecutor, TabCompleter {
     public boolean onCommand(org.bukkit.command.CommandSender sender, Command command,
                             String label, String[] args) {
         if (args.length == 0) {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() + "<red>/shop <subcommand>"));
+            sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() + "<red>" + CommandNames.slashOf("shop") + " <subcommand>"));
             return true;
         }
 
@@ -110,7 +110,7 @@ public class ShopCommand implements CommandExecutor, TabCompleter {
 
         if (args.length < 4) {
             sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() +
-                    "<red>使用方法: /shop create <NPC UUID> <アイテム> <価格> [在庫]"));
+                    "<red>使用方法: " + CommandNames.slashOf("shop") + " create <NPC UUID> <アイテム> <価格> [在庫]"));
             return true;
         }
 
@@ -167,7 +167,7 @@ public class ShopCommand implements CommandExecutor, TabCompleter {
 
         if (args.length < 2) {
             sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() +
-                    "<red>使用方法: /shop delete <NPC UUID>"));
+                    "<red>使用方法: " + CommandNames.slashOf("shop") + " delete <NPC UUID>"));
             return true;
         }
 
@@ -254,7 +254,7 @@ public class ShopCommand implements CommandExecutor, TabCompleter {
     private boolean handleInfo(org.bukkit.command.CommandSender sender, String[] args) {
         if (args.length < 2) {
             sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() +
-                    "<red>使用方法: /shop info <NPC UUID>"));
+                    "<red>使用方法: " + CommandNames.slashOf("shop") + " info <NPC UUID>"));
             return true;
         }
 
@@ -302,7 +302,7 @@ public class ShopCommand implements CommandExecutor, TabCompleter {
 
         if (args.length < 3) {
             sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() +
-                    "<red>使用方法: /shop setprice <NPC UUID> <価格>"));
+                    "<red>使用方法: " + CommandNames.slashOf("shop") + " setprice <NPC UUID> <価格>"));
             return true;
         }
 
@@ -355,7 +355,7 @@ public class ShopCommand implements CommandExecutor, TabCompleter {
 
         if (args.length < 3) {
             sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() +
-                    "<red>使用方法: /shop setstock <NPC UUID> <在庫>"));
+                    "<red>使用方法: " + CommandNames.slashOf("shop") + " setstock <NPC UUID> <在庫>"));
             return true;
         }
 
@@ -408,7 +408,7 @@ public class ShopCommand implements CommandExecutor, TabCompleter {
 
         if (args.length < 3) {
             sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() +
-                    "<red>使用方法: /shop addstock <NPC UUID> <個数>"));
+                    "<red>使用方法: " + CommandNames.slashOf("shop") + " addstock <NPC UUID> <個数>"));
             return true;
         }
 
@@ -461,7 +461,7 @@ public class ShopCommand implements CommandExecutor, TabCompleter {
 
         if (args.length < 3) {
             sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() +
-                    "<red>使用方法: /shop removestock <NPC UUID> <個数>"));
+                    "<red>使用方法: " + CommandNames.slashOf("shop") + " removestock <NPC UUID> <個数>"));
             return true;
         }
 

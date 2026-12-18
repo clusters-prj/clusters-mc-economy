@@ -161,14 +161,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     const link = document.querySelector('[data-community-link]');
     const discord = document.querySelector('[data-discord-link]');
     const currencyEls = document.querySelectorAll('[data-currency-name]');
+    const linkCmdEls = document.querySelectorAll('[data-link-command]');
     const glassEls = document.querySelectorAll('[data-glass-switch]');
     const footer = document.querySelector('.mce-footer');
-    if (!link && !discord && currencyEls.length === 0 && glassEls.length === 0 && !footer) return;
+    if (!link && !discord && currencyEls.length === 0 && glassEls.length === 0 && linkCmdEls.length === 0 && !footer) return;
     try {
         const res = await fetch('/api/site-config');
         if (!res.ok) return;
         const cfg = await res.json();
         if (cfg.currencyName) currencyEls.forEach((el) => { el.textContent = cfg.currencyName; });
+        if (cfg.linkCommand) linkCmdEls.forEach((el) => { el.textContent = cfg.linkCommand; });
         if (link && cfg.communityUrl) {
             link.href = cfg.communityUrl;
             link.textContent = cfg.communityName || 'コミュニティサイト';

@@ -54,7 +54,7 @@ public class SkinCommand implements CommandExecutor, TabCompleter {
                 return handleReset(player);
             default:
                 player.sendMessage(MiniMessage.miniMessage().deserialize(
-                        plugin.getConfigManager().getMessagePrefix() + "<red>使用方法: /skin [list|use <番号>|reset]"));
+                        plugin.getConfigManager().getMessagePrefix() + "<red>使用方法: " + CommandNames.slashOf("skin") + " [list|use <番号>|reset]"));
                 return true;
         }
     }
@@ -69,7 +69,7 @@ public class SkinCommand implements CommandExecutor, TabCompleter {
             player.sendMessage(MiniMessage.miniMessage().deserialize(
                     plugin.getConfigManager().getMessagePrefix() + "<gray>現在マーケットプレイスのスキンは使用していません"));
         }
-        player.sendMessage(MiniMessage.miniMessage().deserialize("<gray>一覧: /skin list, 変更: /skin use <番号>, 元に戻す: /skin reset"));
+        player.sendMessage(MiniMessage.miniMessage().deserialize("<gray>一覧: " + CommandNames.slashOf("skin") + " list, 変更: " + CommandNames.slashOf("skin") + " use <番号>, 元に戻す: " + CommandNames.slashOf("skin") + " reset"));
         return true;
     }
 
@@ -95,7 +95,7 @@ public class SkinCommand implements CommandExecutor, TabCompleter {
     private boolean handleUse(Player player, String[] args) {
         if (args.length < 2) {
             player.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + "<red>使用方法: /skin use <番号>（/skin list で確認）"));
+                    plugin.getConfigManager().getMessagePrefix() + "<red>使用方法: " + CommandNames.slashOf("skin") + " use <番号>（" + CommandNames.slashOf("skin") + " list で確認）"));
             return true;
         }
 

@@ -56,7 +56,7 @@ public class GovernmentCommand implements CommandExecutor, TabCompleter {
         if (args.length == 0) {
             sender.sendMessage(MiniMessage.miniMessage().deserialize(
                     plugin.getConfigManager().getMessagePrefix() + 
-                    "<red>/mcgovernment <subcommand>"));
+                    "<red>" + CommandNames.slashOf("mcgovernment") + " <subcommand>"));
             return true;
         }
 
@@ -123,7 +123,7 @@ public class GovernmentCommand implements CommandExecutor, TabCompleter {
         if (args.length < 2) {
             sender.sendMessage(MiniMessage.miniMessage().deserialize(
                     plugin.getConfigManager().getMessagePrefix() + 
-                    "<red>使用方法: /mcgovernment add <金額> [理由]"));
+                    "<red>使用方法: " + CommandNames.slashOf("mcgovernment") + " add <金額> [理由]"));
             return true;
         }
 
@@ -178,7 +178,7 @@ public class GovernmentCommand implements CommandExecutor, TabCompleter {
         if (args.length < 2) {
             sender.sendMessage(MiniMessage.miniMessage().deserialize(
                     plugin.getConfigManager().getMessagePrefix() + 
-                    "<red>使用方法: /mcgovernment withdraw <金額> [理由]"));
+                    "<red>使用方法: " + CommandNames.slashOf("mcgovernment") + " withdraw <金額> [理由]"));
             return true;
         }
 
@@ -234,7 +234,7 @@ public class GovernmentCommand implements CommandExecutor, TabCompleter {
         if (args.length < 3) {
             sender.sendMessage(MiniMessage.miniMessage().deserialize(
                     plugin.getConfigManager().getMessagePrefix() + 
-                    "<red>使用方法: /mcgovernment distribute <プレイヤー> <金額> [理由]"));
+                    "<red>使用方法: " + CommandNames.slashOf("mcgovernment") + " distribute <プレイヤー> <金額> [理由]"));
             return true;
         }
 
@@ -386,7 +386,7 @@ public class GovernmentCommand implements CommandExecutor, TabCompleter {
         if (args.length < 2) {
             sender.sendMessage(MiniMessage.miniMessage().deserialize(
                     plugin.getConfigManager().getMessagePrefix() + 
-                    "<red>使用方法: /mcgovernment set <金額>"));
+                    "<red>使用方法: " + CommandNames.slashOf("mcgovernment") + " set <金額>"));
             return true;
         }
 

@@ -12,7 +12,7 @@ type SessionState = {
   logout: () => Promise<void>
 }
 
-const defaultSite: SiteConfig = { communityUrl: '', communityName: 'コミュニティサイト', discordUrl: '', currencyName: '円' }
+const defaultSite: SiteConfig = { communityUrl: '', communityName: 'コミュニティサイト', discordUrl: '', currencyName: '円', linkCommand: '/mce link' }
 const Ctx = createContext<SessionState | null>(null)
 
 export function SessionProvider({ children }: { children: ReactNode }) {

@@ -196,4 +196,15 @@ describe('Liquid Glass 版の切り替え(実サーバー)', () => {
         assert.equal(await setGlass('false'), 200);
         assert.equal(await cfg(), false);
     });
+
+    it('連携コマンド(account_link.link_command): 既定は /mce link。設定で変えると /api/site-config に反映される', async () => {
+        const site = async () => (await (await fetch(BASE + '/api/site-config', { headers: H })).json()).linkCommand;
+        assert.equal(await site(), '/mce link');
+        const put = (v) => fetch(BASE + '/api/admin/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json', ...H, Cookie: admin }, body: JSON.stringify({ values: { 'account_link.link_command': v } }) });
+        assert.equal((await put('/money link')).status, 200);
+        assert.equal(await site(), '/money link');
+        assert.equal((await put('x'.repeat(61))).status, 400, '長すぎる値は弾く');
+        assert.equal((await put('/mce link')).status, 200);
+        assert.equal(await site(), '/mce link');
+    });
 });
