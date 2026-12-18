@@ -190,6 +190,14 @@ router.post('/wallet/send', apiLimiter, requireApiKey, async (req, res) => {
             [fromUuid, toUuid, parsedAmount, parsedAmount]
         );
 
+        // 政府への送金は国庫の収入。台帳に残す(残さないと、政府画面の収支に出ない)
+        if (toUuid === GOV_UUID) {
+            await conn.query(
+                "INSERT INTO mce_government_ledger (timestamp, type, amount, description) VALUES (NOW(), 'TRANSFER_IN', ?, ?)",
+                [parsedAmount, `送金 from ${fromUuid} (API)`]
+            );
+        }
+
         await conn.commit();
         res.json({ 
             success: true, 

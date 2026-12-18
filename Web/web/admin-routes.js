@@ -10,6 +10,7 @@ const LEDGER_TYPES = [
     { type: 'TAX_IN', label: '税収', direction: 'in' },
     { type: 'PET_SHOP_IN', label: 'ペットショップ収入', direction: 'in' },
     { type: 'FUND_ADD', label: '資金追加', direction: 'in' },
+    { type: 'TRANSFER_IN', label: '個人からの送金', direction: 'in' },
     { type: 'FUND_WITHDRAW', label: '資金の引き出し', direction: 'out' },
     { type: 'FUND_DISTRIBUTE', label: '給付', direction: 'out' },
     { type: 'BUILD_REWARD', label: '建築ポイント付与', direction: 'out' },

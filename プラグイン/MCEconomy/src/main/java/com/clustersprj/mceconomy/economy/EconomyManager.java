@@ -275,6 +275,17 @@ public class EconomyManager {
                     stmt.executeUpdate();
                 }
 
+                // 政府への送金は国庫の収入。台帳に残す(残さないと、政府の収支に出ない)
+                if (receiverUUID.toString().equalsIgnoreCase(configManager.getGovernmentUUID())) {
+                    try (PreparedStatement ledger = conn.prepareStatement(
+                            "INSERT INTO mce_government_ledger (timestamp, type, amount, description) " +
+                            "VALUES (NOW(), 'TRANSFER_IN', ?, ?)")) {
+                        ledger.setLong(1, amount);
+                        ledger.setString(2, "送金 from " + senderName + " (" + serverId + ")");
+                        ledger.executeUpdate();
+                    }
+                }
+
                 conn.commit();
                 return true;
 

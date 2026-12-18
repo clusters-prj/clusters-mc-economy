@@ -118,6 +118,7 @@
 |---|---|---|
 | `TAX_IN` | 税収（description は Java 側 `Sale: <アイテム>`、Web のマーケットプレイスは `<タイトル> (MKT_<id>) from <購入者>`） | ショップ / マーケットプレイス |
 | `FUND_ADD` | 国庫への手動入金 | `/mcgovernment add` |
+| `TRANSFER_IN` | 政府口座への個人からの送金(`/mce pay`・Web の送金・外部API)。description は `送金 from <送金元> (<経路>)` | プラグイン / mce-web |
 | `FUND_WITHDRAW` | 国庫からの手動出金 | `/mcgovernment withdraw` |
 | `FUND_DISTRIBUTE` | プレイヤーへの分配（アリーナ優勝賞金も `distributeGovernmentFunds` 経由でこの型） | `/mcgovernment distribute` / アリーナ |
 | `PET_SHOP_IN` | ペットショップ売上（全額が国庫収入） | mce-web |

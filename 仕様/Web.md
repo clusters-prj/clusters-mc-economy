@@ -141,6 +141,7 @@ CustomMobs プラグイン（別リポジトリ）が所有する `cm_pet_catalo
 | 税収 | `TAX_IN` | 入金 |
 | ペットショップ収入 | `PET_SHOP_IN` | 入金 |
 | 資金追加 | `FUND_ADD` | 入金 |
+| 個人からの送金 | `TRANSFER_IN` | 入金 |
 | 資金の引き出し | `FUND_WITHDRAW` | 出金 |
 | 給付 | `FUND_DISTRIBUTE` | 出金 |
 | 建築ポイント付与 | `BUILD_REWARD` | 出金 |

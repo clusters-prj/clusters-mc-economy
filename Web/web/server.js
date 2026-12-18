@@ -1511,6 +1511,15 @@ app.post('/api/wallet/send', requireAuth, async (req, res) => {
             [fromUuid, toUuid, parsedAmount, parsedAmount]
         );
 
+        // 政府への送金は国庫の収入。台帳に残す(残さないと、政府画面の収支に出ない)
+        if (toUuid === GOV_UUID) {
+            const nameRows = await conn.query("SELECT player_name FROM mce_balances WHERE uuid = ?", [fromUuid]);
+            await conn.query(
+                "INSERT INTO mce_government_ledger (timestamp, type, amount, description) VALUES (NOW(), 'TRANSFER_IN', ?, ?)",
+                [parsedAmount, `送金 from ${nameRows.length ? nameRows[0].player_name : fromUuid} (Web)`]
+            );
+        }
+
         await conn.commit();
         res.json({ success: true, message: `${to_player} さんに ${amount} 円送金しました` });
     } catch (err) {
