@@ -11,6 +11,10 @@ Minecraft サーバー向けの経済システム一式（Web ダッシュボー
 
 中央 MariaDB (`mceconomy`) を全コンポーネントが共有する。スキーマ変更は Java 側 (`DatabaseManager`) と Web 側 (`server.js`) の両方に波及する。
 
+## 旧版(FJ…)から移行する
+
+旧 `MinecraftKaguya`(fjew / fjeapi / FJEconomy)から切り替えるときは、[移行/README.md](移行/README.md)。テーブル名の付け替え SQL(元に戻す SQL つき)と、旧 `config.yml` の設定を引き継ぐツール、手順書がある。
+
 ## Docker で起動(DB 付き・いちばん簡単)
 
 Web ダッシュボードと MariaDB を一度に起動する。Node や MariaDB を自分で入れる必要はない。**コマンドは必ずリポジトリのルート(`docker-compose.yml` があるフォルダ)で実行する**(`Web/web` の `.env` は Docker を使わない起動用で、別のファイル)。
