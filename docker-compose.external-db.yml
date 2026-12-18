@@ -1,0 +1,45 @@
+# Web ダッシュボードだけを起動し、すでにある MariaDB(Docker の外)に繋ぐ。
+#   旧(FJ…)から移行して、DB をその場に残すときに使う(移行/README.md)。
+#   cp .env.example .env   # DB_HOST・DB_DATABASE・DB_USER・DB_PASSWORD・SESSION_SECRET などを書く
+#   docker compose -f docker-compose.external-db.yml up -d --build
+# → http://<このホスト>:3200
+#
+# ・DB の作成・バックアップ・ユーザー管理は、DB 側で行う(このファイルは DB を作らない)。
+#   DB のユーザーには、このホストの IP からの接続を許可しておく。
+# ・DB_ROOT_PASSWORD / DB_PUBLISH は使わない。
+services:
+  web:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${WEB_PUBLISH:-3200}:3200"
+    environment:
+      DB_HOST: "${DB_HOST:?DB_HOST(既存の MariaDB のホスト名か IP)を .env に設定してください}"
+      DB_PORT: ${DB_PORT:-3306}
+      DB_USER: "${DB_USER:?DB_USER を .env に設定してください}"
+      DB_PASSWORD: "${DB_PASSWORD:?DB_PASSWORD を .env に設定してください}"
+      DB_DATABASE: "${DB_DATABASE:?DB_DATABASE を .env に設定してください}"
+      SESSION_SECRET: "${SESSION_SECRET:?SESSION_SECRET を .env に設定してください (openssl rand -hex 32 など)}"
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3200}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      FROM_EMAIL: '${FROM_EMAIL:-"MCペイ" <no-reply@localhost>}'
+      API_MANAGEMENT_SECRET: ${API_MANAGEMENT_SECRET:-}
+      ENABLE_TEST_LINK: ${ENABLE_TEST_LINK:-false}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-}
+      DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-}
+      TZ: Asia/Tokyo
+    volumes:
+      - web-sessions:/app/sessions
+      - web-uploads:/app/uploads
+      - web-previews:/app/public/uploads/marketplace-previews
+
+volumes:
+  web-sessions:
+  web-uploads:
+  web-previews:

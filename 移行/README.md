@@ -55,7 +55,7 @@ DB接続情報・サーバーID・コマンド名は、共有設定ではなく�
    mariadb -h <DBホスト> -u <ユーザー> -p fjeconomy_trial < 移行/fje-to-mce.sql
    ```
    最後に「まだ残っている旧テーブル」が 0 行、「新テーブル」が 14 行並べば成功。
-3. 新しい Web を、複製のDBに繋いで起動する(本番の Web とは別のポートで)。Docker なら `.env` の `DB_DATABASE=fjeconomy_trial` など。DBが Docker の外にあるときは、`docker-compose.yml` の `db` を使わず、`DB_HOST` を直接指定する。
+3. 新しい Web を、複製のDBに繋いで起動する(本番の Web とは別のポートで)。Docker なら `.env` の `DB_DATABASE=fjeconomy_trial` など。DBが Docker の外にあるときは、`docker-compose.external-db.yml`(Web だけを起動する)を使い、`.env` に `DB_HOST` を書く: `docker compose -f docker-compose.external-db.yml up -d --build`
 4. 設定を流し込む: `mariadb … fjeconomy_trial < settings.sql` → `/admin/settings` で、値を確かめる。
 5. 確認する(下のチェックリスト)。ゲーム内の確認が要るなら、別の Paper サーバーに新プラグインを入れて、複製のDBに繋ぐ。**本番のサーバーに、試運転のプラグインを繋がない。**
 
