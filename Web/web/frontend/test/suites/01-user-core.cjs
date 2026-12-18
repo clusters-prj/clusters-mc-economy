@@ -30,6 +30,16 @@ module.exports={api:{},narrow:true,tests:[
    pg._hasHeader=await pg.evaluate(()=>!!document.querySelector('header')||!!document.querySelector('nav'));
    await pg.waitForTimeout(2600);
  },after:async pg=>pg._snap.includes('読み込み中')&&!/ホーム|履歴|お金を送る|設定|管理/.test(pg._snap)&&pg._hasHeader===false&&new URL(pg.url()).pathname==='/login'},
+ {name:'画面移動の動き: タブどうしは左右・戻るは逆向き(View Transitions)。ヘッダー・ナビは名前つきで残る',path:'/main',run:async pg=>{
+   await pg.evaluate(()=>{window.__vt=[];const orig=document.startViewTransition.bind(document);
+     document.startViewTransition=(cb)=>{const vt=orig(cb);const dir=document.documentElement.dataset.navDir;
+       vt.ready.then(()=>{const cs=(p)=>getComputedStyle(document.documentElement,p).animationName;window.__vt.push({dir,new:cs('::view-transition-new(page)'),old:cs('::view-transition-old(page)')});}).catch(()=>{});return vt;};});
+   await pg.click('nav >> text=履歴');await pg.waitForTimeout(900);
+   await pg.goBack();await pg.waitForTimeout(900);
+   pg._r=await pg.evaluate(()=>({vt:window.__vt,header:getComputedStyle(document.querySelector('header')).viewTransitionName,nav:getComputedStyle(document.querySelector('nav')).viewTransitionName,page:getComputedStyle(document.querySelector('main')).viewTransitionName,on:document.documentElement.dataset.vt}));
+ },expect:['現在の総残高'],after:async pg=>{const r=pg._r;const f=(d)=>r.vt.find((x)=>x.dir===d)||{};
+   return r.on==='1'&&f('tab-next').new==='vt-in-from-right'&&f('tab-next').old==='vt-out-left'&&f('back').new==='vt-in-from-left'&&f('back').old==='vt-out-right'
+     &&r.header==='chrome-header'&&r.nav==='chrome-nav'&&r.page==='page'&&new URL(pg.url()).pathname==='/main';}},
  {name:'パスワード再設定(トークンなし)',path:'/reset-password',api:{'/api/user/me':()=>({__status:401,body:{}})},expect:['リンクが無効です','不正です']},
  {name:'パスワード再設定フォーム',path:'/reset-password?token=abc',api:{'/api/user/me':()=>({__status:401,body:{}})},expect:['新しいパスワードを設定','パスワードを更新する']},
  {name:'履歴',path:'/history',expect:['履歴','Player0','個人送金','さらに読み込む','入金'],shot:'s1-history',run:async pg=>{await pg.click('text=Player1');await pg.waitForTimeout(300);},after:async pg=>(await pg.evaluate(()=>document.body.innerText)).includes('取引の詳細')},

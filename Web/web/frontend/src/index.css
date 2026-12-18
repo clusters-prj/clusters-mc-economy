@@ -68,7 +68,10 @@ input[type="file"]::file-selector-button {
   cursor: pointer;
 }
 
-/* 画面が切り替わったときの、本文のふわっと出る動き(位置は動かさない: ガラスは背景を写し取るので、ずれると屈折がずれる) */
+/* ── 画面の切り替えの動き ──
+   View Transitions に対応している端末: 本文(.vt-page / .vt-full)が、進むときは左へ、戻るときは右へ滑って入れ替わる。
+   ヘッダーとナビは名前をつけて、その場に残す(中身の変化だけが重なって切り替わる)。
+   対応していない端末: 本文がふわっと出るだけ(.page-enter)。位置は動かさない: ガラスは背景を写し取るので、ずれると屈折がずれる */
 @keyframes page-in {
   from {
     opacity: 0;
@@ -77,17 +80,130 @@ input[type="file"]::file-selector-button {
     opacity: 1;
   }
 }
-.page-enter {
+html:not([data-vt]) .page-enter {
   animation: page-in 0.22s ease-out both;
 }
 
-/* 画面の読み込み中に、上に出る細い線(行ったり来たり) */
+.vt-header {
+  view-transition-name: chrome-header;
+}
+.vt-nav {
+  view-transition-name: chrome-nav;
+}
+.vt-page {
+  view-transition-name: page;
+}
+.vt-full {
+  view-transition-name: page-full;
+}
+
+/* 背景などの「名前のない部分」は、動かさずに入れ替える */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-group(chrome-header),
+::view-transition-group(chrome-nav) {
+  animation-duration: 0.3s;
+}
+::view-transition-old(page),
+::view-transition-new(page),
+::view-transition-old(page-full),
+::view-transition-new(page-full) {
+  animation-duration: 0.3s;
+  animation-timing-function: cubic-bezier(0.22, 0.8, 0.2, 1);
+  animation-fill-mode: both;
+  mix-blend-mode: normal;
+}
+
+/* 距離は、進む/戻る=32px、タブどうし=20px、リダイレクト=動かさない(重ねて消すだけ) */
+html {
+  --vt-x: 32px;
+}
+html[data-nav-dir^="tab"] {
+  --vt-x: 20px;
+}
+@keyframes vt-out-left {
+  to {
+    opacity: 0;
+    transform: translateX(calc(var(--vt-x) * -1));
+  }
+}
+@keyframes vt-out-right {
+  to {
+    opacity: 0;
+    transform: translateX(var(--vt-x));
+  }
+}
+@keyframes vt-in-from-right {
+  from {
+    opacity: 0;
+    transform: translateX(var(--vt-x));
+  }
+}
+@keyframes vt-in-from-left {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--vt-x) * -1));
+  }
+}
+@keyframes vt-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes vt-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+html[data-nav-dir="forward"]::view-transition-old(page),
+html[data-nav-dir="forward"]::view-transition-old(page-full),
+html[data-nav-dir="tab-next"]::view-transition-old(page),
+html[data-nav-dir="tab-next"]::view-transition-old(page-full) {
+  animation-name: vt-out-left;
+}
+html[data-nav-dir="forward"]::view-transition-new(page),
+html[data-nav-dir="forward"]::view-transition-new(page-full),
+html[data-nav-dir="tab-next"]::view-transition-new(page),
+html[data-nav-dir="tab-next"]::view-transition-new(page-full) {
+  animation-name: vt-in-from-right;
+}
+html[data-nav-dir="back"]::view-transition-old(page),
+html[data-nav-dir="back"]::view-transition-old(page-full),
+html[data-nav-dir="tab-prev"]::view-transition-old(page),
+html[data-nav-dir="tab-prev"]::view-transition-old(page-full) {
+  animation-name: vt-out-right;
+}
+html[data-nav-dir="back"]::view-transition-new(page),
+html[data-nav-dir="back"]::view-transition-new(page-full),
+html[data-nav-dir="tab-prev"]::view-transition-new(page),
+html[data-nav-dir="tab-prev"]::view-transition-new(page-full) {
+  animation-name: vt-in-from-left;
+}
+html[data-nav-dir="fade"]::view-transition-old(page),
+html[data-nav-dir="fade"]::view-transition-old(page-full) {
+  animation-name: vt-fade-out;
+}
+html[data-nav-dir="fade"]::view-transition-new(page),
+html[data-nav-dir="fade"]::view-transition-new(page-full) {
+  animation-name: vt-fade-in;
+}
+
+/* 画面の読み込みに時間がかかるときだけ、上に細い線(0.25秒以内に終わるなら、出ないまま) */
 @keyframes progress-slide {
   0% {
     transform: translateX(-100%);
   }
   100% {
     transform: translateX(250%);
+  }
+}
+@keyframes progress-show {
+  to {
+    opacity: 1;
   }
 }
 .progress-bar {
@@ -97,6 +213,9 @@ input[type="file"]::file-selector-button {
   height: 3px;
   overflow: hidden;
   pointer-events: none;
+  opacity: 0;
+  animation: progress-show 0.1s linear 0.25s forwards;
+  view-transition-name: none;
 }
 .progress-bar::after {
   content: "";
@@ -109,7 +228,7 @@ input[type="file"]::file-selector-button {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .page-enter,
+  html:not([data-vt]) .page-enter,
   .progress-bar::after {
     animation: none;
   }

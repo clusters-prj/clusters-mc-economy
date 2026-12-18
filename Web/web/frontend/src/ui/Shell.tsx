@@ -14,6 +14,9 @@ const TABS = [
   { value: '/arena', label: 'アリーナ' },
 ] as const
 
+/** 下のタブの並び(タブどうしの移動で、動きの左右を決める) */
+export const TAB_PATHS: string[] = TABS.map((t) => t.value)
+
 const ADMIN_TABS = [
   { value: '/admin', label: '管理トップ' },
   { value: '/admin/government', label: '政府' },
@@ -142,7 +145,7 @@ function ChromeFrame({ props, setSlot }: { props: ChromeProps; setSlot: (el: HTM
   return (
     <div className="relative flex min-h-dvh flex-col text-white">
       <Sky />
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-indigo-950/40 backdrop-blur-xl">
+      <header className="vt-header sticky top-0 z-30 border-b border-white/10 bg-indigo-950/40 backdrop-blur-xl">
         {/* 高さは固定(戻るボタンの有無・ボタンの表示で、ヘッダーの大きさが変わらないように) */}
         <div className={`mx-auto flex h-14 items-center justify-between gap-2 px-4 ${width}`}>
           <div className="flex min-w-0 items-center gap-1">
@@ -192,13 +195,13 @@ function ChromeFrame({ props, setSlot }: { props: ChromeProps; setSlot: (el: HTM
         </div>
       </header>
 
-      <main ref={setSlot} className={`relative z-10 mx-auto w-full flex-1 px-4 py-6 ${width}`} />
+      <main ref={setSlot} className={`vt-page relative z-10 mx-auto w-full flex-1 px-4 py-6 ${width}`} />
 
       <Footer />
 
       {nav && (
         <nav
-          className="fixed inset-x-0 bottom-0 z-20 flex justify-center px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+          className="vt-nav fixed inset-x-0 bottom-0 z-20 flex justify-center px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
           aria-label="主要ナビゲーション"
         >
           {/* ナビ自体もガラス(後ろの文字は、ぼかして曲げるので重ならない)。収まらない端末でも、動かさない */}

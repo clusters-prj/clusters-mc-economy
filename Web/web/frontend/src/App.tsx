@@ -1,17 +1,52 @@
-import { lazy, Suspense, useDeferredValue, useEffect, useMemo, type ComponentType } from 'react'
+import { useEffect, useState, type ComponentType } from 'react'
+import { flushSync } from 'react-dom'
 
 import { DialogProvider } from '@/lib/dialogs'
-import { Link, PageLocationCtx, parseLocation, useLocation } from '@/lib/router'
+import { applyNavScroll, getNavType, Link, PageLocationCtx, parseLocation, useLocation, type Loc } from '@/lib/router'
 import { SessionProvider } from '@/lib/session'
-import { ChromeProvider, PageKeyCtx, Sky } from '@/ui/Shell'
+import { ChromeProvider, PageKeyCtx, Sky, TAB_PATHS } from '@/ui/Shell'
 
 // 画面ごとに分割して読み込む(最初に開く画面だけ取得する)
-const loaders: Array<() => Promise<unknown>> = []
+type Loader = () => Promise<{ default: ComponentType }>
 const RELOAD_KEY = 'mce:chunk-reload'
-const page = (loader: () => Promise<{ default: ComponentType }>) => {
-  loaders.push(loader)
-  return lazy(() =>
-    loader().catch((e) => {
+const LOADERS: Record<string, Loader> = {
+  '/': () => import('./pages/Main'),
+  '/main': () => import('./pages/Main'),
+  '/login': () => import('./pages/Login'),
+  '/reset-password': () => import('./pages/ResetPassword'),
+  '/history': () => import('./pages/History'),
+  '/settings': () => import('./pages/Settings'),
+  '/pet-shop': () => import('./pages/PetShop'),
+  '/arena': () => import('./pages/Arena'),
+  '/admin': () => import('./pages/Admin'),
+  '/admin/government': () => import('./pages/AdminGovernment'),
+  '/admin/settings': () => import('./pages/AdminSettings'),
+  '/arena-admin': () => import('./pages/ArenaAdmin'),
+  '/build-admin': () => import('./pages/BuildAdmin'),
+  '/tool-admin': () => import('./pages/ToolAdmin'),
+  '/shops': () => import('./pages/Shops'),
+  '/admin/shops': () => import('./pages/AdminShops'),
+  '/marketplace': () => import('./pages/Marketplace'),
+  '/marketplace-item': () => import('./pages/MarketplaceItem'),
+  '/marketplace-sell': () => import('./pages/MarketplaceSell'),
+  '/my-collection': () => import('./pages/MyCollection'),
+  '/marketplace-certificate': () => import('./pages/MarketplaceCertificate'),
+  '/marketplace-verify': () => import('./pages/MarketplaceVerify'),
+}
+
+// 読み込み済みの画面。React.lazy は使わず、取れてから描画する(切り替えの瞬間に「読み込み中」の画面を挟まないため)
+const loaded = new Map<string, ComponentType>()
+function loadPage(path: string): Promise<ComponentType> {
+  const hit = loaded.get(path)
+  if (hit) return Promise.resolve(hit)
+  const loader = LOADERS[path]
+  if (!loader) return Promise.resolve(NotFound)
+  return loader().then(
+    (m) => {
+      loaded.set(path, m.default)
+      return m.default
+    },
+    (e) => {
       // 作り直し(デプロイ)で、開きっぱなしのタブが古いファイル名を要求して取れなくなったとき: 1度だけ読み込み直す
       if (!sessionStorage.getItem(RELOAD_KEY)) {
         sessionStorage.setItem(RELOAD_KEY, '1')
@@ -19,33 +54,8 @@ const page = (loader: () => Promise<{ default: ComponentType }>) => {
         return new Promise<never>(() => {})
       }
       throw e
-    }),
+    },
   )
-}
-
-const ROUTES: Record<string, ReturnType<typeof page>> = {
-  '/': page(() => import('./pages/Main')),
-  '/main': page(() => import('./pages/Main')),
-  '/login': page(() => import('./pages/Login')),
-  '/reset-password': page(() => import('./pages/ResetPassword')),
-  '/history': page(() => import('./pages/History')),
-  '/settings': page(() => import('./pages/Settings')),
-  '/pet-shop': page(() => import('./pages/PetShop')),
-  '/arena': page(() => import('./pages/Arena')),
-  '/admin': page(() => import('./pages/Admin')),
-  '/admin/government': page(() => import('./pages/AdminGovernment')),
-  '/admin/settings': page(() => import('./pages/AdminSettings')),
-  '/arena-admin': page(() => import('./pages/ArenaAdmin')),
-  '/build-admin': page(() => import('./pages/BuildAdmin')),
-  '/tool-admin': page(() => import('./pages/ToolAdmin')),
-  '/shops': page(() => import('./pages/Shops')),
-  '/admin/shops': page(() => import('./pages/AdminShops')),
-  '/marketplace': page(() => import('./pages/Marketplace')),
-  '/marketplace-item': page(() => import('./pages/MarketplaceItem')),
-  '/marketplace-sell': page(() => import('./pages/MarketplaceSell')),
-  '/my-collection': page(() => import('./pages/MyCollection')),
-  '/marketplace-certificate': page(() => import('./pages/MarketplaceCertificate')),
-  '/marketplace-verify': page(() => import('./pages/MarketplaceVerify')),
 }
 
 function NotFound() {
@@ -60,43 +70,88 @@ function NotFound() {
   )
 }
 
+type ViewTransitionDoc = Document & { startViewTransition?: (cb: () => void) => { finished: Promise<unknown> } }
+const canTransition = () =>
+  typeof document !== 'undefined' && !!(document as ViewTransitionDoc).startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/** 画面の入れ替えを、動き(View Transitions)つきで行う。対応していない端末では、そのまま入れ替える(本文のふわっと出る動きだけ) */
+function swap(update: () => void, dir: string) {
+  const doc = document as ViewTransitionDoc
+  if (!canTransition()) {
+    update()
+    applyNavScroll()
+    return
+  }
+  document.documentElement.dataset.navDir = dir
+  const vt = doc.startViewTransition!(() => {
+    flushSync(update) // 新しい画面を、この中で確実に描画し終える
+    applyNavScroll()
+  })
+  void vt.finished.finally(() => delete document.documentElement.dataset.navDir)
+}
+
+/** 動きの向き。進む=左へ、戻る=右へ。下のタブどうしは、並びの順で左右。リダイレクトは重ねて消すだけ */
+function direction(from: string, to: string): string {
+  const type = getNavType()
+  if (type === 'pop') return 'back'
+  if (type === 'replace') return 'fade'
+  const a = TAB_PATHS.indexOf(from), b = TAB_PATHS.indexOf(to)
+  if (a !== -1 && b !== -1) return b > a ? 'tab-next' : 'tab-prev'
+  return 'forward'
+}
+
+type Shown = { loc: Loc; Comp: ComponentType | null }
+
 function Routes() {
   const live = useLocation() // ここは Provider の外なので、実際のURL
-  // 移動先の画面を読み込む間は、いまの画面を出したままにする(白い画面・枠の消えるちらつきを避ける)
-  const deferredFull = useDeferredValue(live.full)
-  const loc = useMemo(() => parseLocation(deferredFull), [deferredFull])
-  const shown = loc.path
-  const Page = ROUTES[shown]
-  const moving = deferredFull !== live.full
+  // 表示中の画面。移動先を読み込み終わるまでは、いまの画面を出したままにする(白い画面・枠の消えるちらつきを避ける)
+  const [shown, setShown] = useState<Shown>(() => ({ loc: parseLocation(live.full), Comp: null }))
+  const moving = live.full !== shown.loc.full
 
-  // 画面の読み込みが成功したら、読み込み直しの目印を消す。あいたあと、他の画面のファイルも先に取っておく(移動が即座になる)
+  useEffect(() => {
+    if (shown.Comp && live.full === shown.loc.full) return
+    let cancelled = false
+    const target = parseLocation(live.full)
+    void loadPage(target.path).then((Comp) => {
+      if (cancelled) return
+      const first = shown.Comp === null // 最初の表示は動きなし
+      const dir = direction(shown.loc.path, target.path)
+      const update = () => setShown({ loc: target, Comp })
+      if (first) update()
+      else swap(update, dir)
+    })
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live.full])
+
+  // 最初の画面が出たら、他の画面のファイルも空き時間に先に取っておく(移動が即座になる)。読み込み直しの目印も消す
   useEffect(() => {
     const t = window.setTimeout(() => sessionStorage.removeItem(RELOAD_KEY), 3000)
     const idle = (window as unknown as { requestIdleCallback?: (cb: () => void) => void }).requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 1500))
-    idle(() => loaders.forEach((l) => void l().catch(() => {})))
+    idle(() => Object.keys(LOADERS).forEach((p) => void loadPage(p).catch(() => {})))
     return () => window.clearTimeout(t)
   }, [])
 
+  const Comp = shown.Comp
   return (
     <>
-      {/* 移動の読み込み中だけ出る、上の細い線 */}
+      {/* 移動の読み込みに時間がかかるときだけ出る、上の細い線(すぐ終わるなら出ない) */}
       {moving && <div className="progress-bar" role="progressbar" aria-label="読み込み中" />}
-      {!Page ? (
-        <NotFound />
-      ) : (
-        <PageKeyCtx.Provider value={shown}>
-          <PageLocationCtx.Provider value={loc}>
-          <Suspense
-            fallback={
-              <div className="relative grid min-h-dvh place-items-center text-white">
-                <Sky />
-              </div>
-            }
-          >
-            <Page />
-          </Suspense>
+      {Comp ? (
+        <PageKeyCtx.Provider value={shown.loc.path}>
+          <PageLocationCtx.Provider value={shown.loc}>
+            {/* Shell を使わない画面(管理画面・404)は、全体を1つの塊として動かす。Shell の画面は、枠の中の本文が動く */}
+            <div className="vt-full">
+              <Comp />
+            </div>
           </PageLocationCtx.Provider>
         </PageKeyCtx.Provider>
+      ) : (
+        <div className="relative grid min-h-dvh place-items-center text-white">
+          <Sky />
+        </div>
       )}
     </>
   )

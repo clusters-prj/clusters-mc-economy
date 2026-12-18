@@ -14,31 +14,43 @@ function subscribe(cb: () => void) {
 }
 const snapshot = () => window.location.pathname + window.location.search
 
-// 「戻る」で、前の画面のスクロール位置に戻す。ブラウザ任せだと、画面の読み込みが間に合わずに先頭へ戻ってしまう
+// 画面の切り替え方。動き(進む/戻る)と、スクロール位置の扱い(戻るでは前の位置へ)を決めるのに使う
+export type NavType = 'push' | 'replace' | 'pop'
+let lastNav: NavType = 'push'
+export const getNavType = () => lastNav
+
 if (typeof window !== 'undefined') {
-  window.history.scrollRestoration = 'manual'
+  window.history.scrollRestoration = 'manual' // ブラウザ任せだと、画面の切り替えが間に合わずに先頭へ戻ってしまう
   window.addEventListener('popstate', () => {
-    const y: number = window.history.state?.y ?? 0
-    let tries = 0
-    const tick = () => {
-      window.scrollTo(0, y)
-      // 本文がまだ短いと、そこまで動けない。描画を待って、何度か試す
-      if (++tries < 10 && Math.abs(window.scrollY - y) > 2) window.setTimeout(tick, 60)
-    }
-    window.requestAnimationFrame(tick)
+    lastNav = 'pop'
   })
+}
+
+/** 画面が切り替わった直後に呼ぶ。戻る/進むでは前のスクロール位置へ、それ以外は先頭へ */
+export function applyNavScroll() {
+  if (lastNav !== 'pop') return void window.scrollTo(0, 0)
+  const y: number = window.history.state?.y ?? 0
+  let tries = 0
+  const tick = () => {
+    window.scrollTo(0, y)
+    // 本文がまだ短いと、そこまで動けない。描画を待って、何度か試す
+    if (++tries < 10 && Math.abs(window.scrollY - y) > 2) window.setTimeout(tick, 60)
+  }
+  tick()
 }
 
 export function navigate(to: string, opts: { replace?: boolean } = {}) {
   if (to === snapshot()) return
-  if (opts.replace) window.history.replaceState({}, '', to)
-  else {
+  if (opts.replace) {
+    lastNav = 'replace'
+    window.history.replaceState({}, '', to)
+  } else {
+    lastNav = 'push'
     window.history.replaceState({ ...window.history.state, y: window.scrollY }, '') // いまの画面のスクロール位置を覚える
     window.history.pushState({}, '', to)
     navCount += 1
   }
-  window.scrollTo(0, 0)
-  window.dispatchEvent(new Event('mce:navigate'))
+  window.dispatchEvent(new Event('mce:navigate')) // スクロールは、新しい画面に切り替わるときに行う(applyNavScroll)
 }
 
 /** アプリ内で1回以上移動していれば、ブラウザの「戻る」と同じ動きをしてよい */
