@@ -98,15 +98,17 @@ const brand = () => {
 const escapeBrandHtml = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const applyBrand = (html) => {
     const b = brand();
-    let out = html
+    const out = html
         .replace(/<title>MCペイ/g, () => `<title>${escapeBrandHtml(b.name)}`)
         .replace(/<span class="mce-logo__mark">MC<\/span> ペイ/g, () => `<span class="mce-logo__mark">${escapeBrandHtml(b.mark)}</span> ${escapeBrandHtml(b.text)}`);
     // ガラス版(SPA)が、最初の表示からロゴを正しく出せるように渡す
     const boot = JSON.stringify({ brandMark: b.mark, brandText: b.text }).replace(/</g, '\\u003c');
     let head = `<script>window.__MCE_BRAND__=${boot};</script>`;
     if (b.favicon) head += `<link rel="icon" href="${escapeBrandHtml(b.favicon)}">`;
-    out = out.replace(/<head(\s[^>]*)?>/i, (tag) => `${tag}\n${head}`); // 置き換え文字列の $ を特別扱いさせないため関数で渡す
-    return out;
+    // 置き換え文字列の $ を特別扱いさせないため関数で渡す。<head> が無い HTML(省略形)でも入れる
+    if (/<head(\s[^>]*)?>/i.test(out)) return out.replace(/<head(\s[^>]*)?>/i, (tag) => `${tag}\n${head}`);
+    if (/^\s*<!doctype[^>]*>/i.test(out)) return out.replace(/^\s*<!doctype[^>]*>/i, (dt) => `${dt}\n${head}`);
+    return `${head}\n${out}`;
 };
 // 実際のSMTPに合わせて .env の FROM_EMAIL を設定する(未設定なら、差出人名はサイト名)
 const fromEmail = () => process.env.FROM_EMAIL || `"${brand().name.replace(/["\\\r\n]/g, '')}" <no-reply@localhost>`;
