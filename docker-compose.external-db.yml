@@ -26,7 +26,7 @@ services:
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
-      FROM_EMAIL: '${FROM_EMAIL:-"MCペイ" <no-reply@localhost>}'
+      FROM_EMAIL: ${FROM_EMAIL:-} # 空ならサーバーが「サイト名 <no-reply@localhost>」にする
       API_MANAGEMENT_SECRET: ${API_MANAGEMENT_SECRET:-}
       ENABLE_TEST_LINK: ${ENABLE_TEST_LINK:-false}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
