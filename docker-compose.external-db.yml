@@ -28,6 +28,8 @@ services:
       SMTP_PASS: ${SMTP_PASS:-}
       FROM_EMAIL: ${FROM_EMAIL:-} # 空ならサーバーが「サイト名 <no-reply@localhost>」にする
       API_MANAGEMENT_SECRET: ${API_MANAGEMENT_SECRET:-}
+      MINESKIN_API_KEY: ${MINESKIN_API_KEY:-} # スキン画像の登録(未設定でも動くが、MineSkin の制限が厳しくなる)
+      GTM_ID: ${GTM_ID:-}
       ENABLE_TEST_LINK: ${ENABLE_TEST_LINK:-false}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
