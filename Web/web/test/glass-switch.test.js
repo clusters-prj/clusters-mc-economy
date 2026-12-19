@@ -207,4 +207,44 @@ describe('Liquid Glass 版の切り替え(実サーバー)', () => {
         assert.equal((await put('/mce link')).status, 200);
         assert.equal(await site(), '/mce link');
     });
+
+    it('サイト名とアイコン(web.brand_mark / web.brand_text / web.favicon_url): 既定は MCペイ。設定で、従来ページ・ガラス版・/api/site-config が変わる', async () => {
+        const put = async (values) => (await fetch(BASE + '/api/admin/settings', {
+            method: 'PUT', headers: { 'Content-Type': 'application/json', ...H, Cookie: admin }, body: JSON.stringify({ values }),
+        })).status;
+        const site = async () => JSON.parse((await get('/api/site-config')).text);
+
+        const def = await get('/login?classic=1');
+        assert.ok(def.text.includes('<title>MCペイ | ログイン</title>'), '既定は MCペイ');
+        assert.ok(def.text.includes('<span class="mce-logo__mark">MC</span> ペイ'));
+        assert.ok(!def.text.includes('rel="icon"'), 'アイコン未設定なら link を出さない');
+        assert.deepEqual([(await site()).brandMark, (await site()).brandText, (await site()).faviconUrl], ['MC', 'ペイ', '']);
+
+        assert.equal(await put({ 'web.brand_mark': 'ふじゅ〜', 'web.brand_text': 'ペイ', 'web.favicon_url': 'https://example.com/icon.png' }), 200);
+        const login = await get('/login?classic=1');
+        assert.ok(login.text.includes('<title>ふじゅ〜ペイ | ログイン</title>'));
+        assert.ok(login.text.includes('<span class="mce-logo__mark">ふじゅ〜</span> ペイ'));
+        assert.ok(login.text.includes('<link rel="icon" href="https://example.com/icon.png">'));
+        assert.ok(!login.text.includes('MCペイ'));
+        assert.ok((await get('/history?classic=1', user)).text.includes('<title>ふじゅ〜ペイ | 取引履歴</title>'));
+        assert.deepEqual([(await site()).brandMark, (await site()).faviconUrl], ['ふじゅ〜', 'https://example.com/icon.png']);
+
+        // ガラス版にも、最初の表示用の値とアイコンを渡す
+        assert.equal(await setGlass('true'), 200);
+        const glass = await get('/main', user);
+        assert.ok(isGlass(glass));
+        assert.ok(glass.text.includes('window.__MCE_BRAND__={"brandMark":"ふじゅ〜","brandText":"ペイ"}'));
+        assert.ok(glass.text.includes('rel="icon"'));
+        assert.equal(await setGlass('false'), 200);
+
+        // HTML に入れても壊れない(タグや $ を、そのまま文字として出す)
+        assert.equal(await put({ 'web.brand_mark': '<b>$&</b>', 'web.favicon_url': '' }), 200);
+        const esc = await get('/login?classic=1');
+        assert.ok(esc.text.includes('<span class="mce-logo__mark">&lt;b&gt;$&amp;&lt;/b&gt;</span> ペイ'));
+        assert.ok(!esc.text.includes('<b>$&</b>'));
+        assert.equal(await put({ 'web.favicon_url': 'javascript:alert(1)' }), 400, 'アイコンは http(s) のURLだけ');
+
+        assert.equal(await put({ 'web.brand_mark': 'MC', 'web.brand_text': 'ペイ' }), 200);
+        assert.ok((await get('/login?classic=1')).text.includes('<title>MCペイ | ログイン</title>'));
+    });
 });

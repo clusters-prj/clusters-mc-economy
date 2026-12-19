@@ -3,11 +3,14 @@ import { useEffect, type ComponentProps, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 import { GlassButton, GlassCard } from '@/components/liquid-glass'
+import { useSession } from '@/lib/session'
 
 export function useTitle(title: string) {
+  const { site } = useSession()
+  const name = `${site.brandMark}${site.brandText}`
   useEffect(() => {
-    document.title = `MCペイ | ${title}`
-  }, [title])
+    document.title = `${name} | ${title}`
+  }, [name, title])
 }
 
 // ガラスの見た目(カード・ナビ共通)。既定は暗い色でほぼ覆うので、平らな半透明に見える。

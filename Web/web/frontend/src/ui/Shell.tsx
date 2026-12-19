@@ -126,7 +126,7 @@ export function ChromeProvider({ children }: { children: ReactNode }) {
 }
 
 function ChromeFrame({ props, setSlot }: { props: ChromeProps; setSlot: (el: HTMLElement | null) => void }) {
-  const { loading, user, logout } = useSession()
+  const { loading, user, logout, site } = useSession()
   const { path } = useLocation()
   const { title, back, auth, nav, wide, gated } = props
   const tabValue = TABS.some((t) => t.value === path) ? path : null
@@ -162,8 +162,8 @@ function ChromeFrame({ props, setSlot }: { props: ChromeProps; setSlot: (el: HTM
               <h1 className="truncate whitespace-nowrap text-lg font-black">{title}</h1>
             ) : (
               <Link to="/main" className="flex items-center gap-2 whitespace-nowrap text-xl font-black tracking-tight">
-                <span className="rounded-lg bg-violet-500 px-2 py-0.5 shadow-lg shadow-violet-900/50">MC</span>
-                <span>{title === 'メイン' || !auth ? 'ペイ' : title}</span>
+                <span className="rounded-lg bg-violet-500 px-2 py-0.5 shadow-lg shadow-violet-900/50">{site.brandMark}</span>
+                <span>{title === 'メイン' || !auth ? site.brandText : title}</span>
               </Link>
             )}
           </div>

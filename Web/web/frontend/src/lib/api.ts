@@ -10,7 +10,16 @@ export type Me = {
   accounts?: Account[]
   corporate_accounts?: Account[]
 }
-export type SiteConfig = { communityUrl: string; communityName: string; discordUrl: string; currencyName: string; linkCommand: string }
+export type SiteConfig = {
+  communityUrl: string
+  communityName: string
+  discordUrl: string
+  currencyName: string
+  linkCommand: string
+  /** ロゴの枠に入る文字(サイト名 = brandMark + brandText) */
+  brandMark: string
+  brandText: string
+}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Json = any

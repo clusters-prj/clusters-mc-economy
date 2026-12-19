@@ -47,6 +47,9 @@ const SCHEMA = [
     { key: 'web.community_name', group: 'web', label: 'コミュニティサイトの名前', description: 'フッターのリンク表示名', type: 'string', default: 'コミュニティサイト', max: 40 },
     { key: 'web.discord_url', group: 'web', label: 'DiscordのURL', description: '空欄ならフッターにDiscordのリンクを出さない', type: 'url', default: '', allowEmpty: true },
     { key: 'web.community_url', group: 'web', label: 'コミュニティサイトのURL', description: '空欄ならフッターにリンクを出さない', type: 'url', default: '', allowEmpty: true },
+    { key: 'web.brand_mark', group: 'web', label: 'ロゴの囲み文字', description: '画面左上のロゴで、色の付いた枠に入る文字。サイト名(タブ・メールの件名)は「囲み文字+続きの文字」になります(例: MC+ペイ → MCペイ)', type: 'string', default: 'MC', max: 12 },
+    { key: 'web.brand_text', group: 'web', label: 'ロゴの続きの文字', description: 'ロゴで、枠のあとに続く文字', type: 'string', default: 'ペイ', max: 20 },
+    { key: 'web.favicon_url', group: 'web', label: 'タブのアイコン(画像のURL)', description: 'ブラウザのタブに出すアイコン画像のURL。空欄ならアイコンを出さない', type: 'url', default: '', allowEmpty: true },
 
     { key: 'messages.prefix', group: 'messages', label: "メッセージ接頭辞", type: 'string', default: "<gray>[<aqua>MCペイシステム<gray>] " },
     { key: 'messages.balance_format', group: 'messages', label: "残高表示", type: 'string', default: "{player} の残高: {symbol}{balance}" },

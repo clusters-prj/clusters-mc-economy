@@ -88,7 +88,28 @@ const transporter = nodemailer.createTransport({
         pass: process.env.SMTP_PASS
     }
 });
-const FROM_EMAIL = process.env.FROM_EMAIL || '"MCペイ" <no-reply@localhost>'; // 実際のSMTPに合わせて .env の FROM_EMAIL を設定する
+// サイト名・ロゴ・タブのアイコン(管理画面の設定 web.brand_mark / web.brand_text / web.favicon_url)。
+// 画面の HTML は「MCペイ」で書いてあり、返すときにここで差し替える(既定値のままなら何も変わらない)。
+const brand = () => {
+    const mark = settings.get('web.brand_mark');
+    const text = settings.get('web.brand_text');
+    return { mark, text, name: `${mark}${text}`, favicon: settings.get('web.favicon_url') };
+};
+const escapeBrandHtml = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const applyBrand = (html) => {
+    const b = brand();
+    let out = html
+        .replace(/<title>MCペイ/g, () => `<title>${escapeBrandHtml(b.name)}`)
+        .replace(/<span class="mce-logo__mark">MC<\/span> ペイ/g, () => `<span class="mce-logo__mark">${escapeBrandHtml(b.mark)}</span> ${escapeBrandHtml(b.text)}`);
+    // ガラス版(SPA)が、最初の表示からロゴを正しく出せるように渡す
+    const boot = JSON.stringify({ brandMark: b.mark, brandText: b.text }).replace(/</g, '\\u003c');
+    let head = `<script>window.__MCE_BRAND__=${boot};</script>`;
+    if (b.favicon) head += `<link rel="icon" href="${escapeBrandHtml(b.favicon)}">`;
+    out = out.replace(/<head(\s[^>]*)?>/i, (tag) => `${tag}\n${head}`); // 置き換え文字列の $ を特別扱いさせないため関数で渡す
+    return out;
+};
+// 実際のSMTPに合わせて .env の FROM_EMAIL を設定する(未設定なら、差出人名はサイト名)
+const fromEmail = () => process.env.FROM_EMAIL || `"${brand().name.replace(/["\\\r\n]/g, '')}" <no-reply@localhost>`;
 
 const MAIL_FAIL_MESSAGE = 'メールを送信できませんでした。このサイトのメール送信が設定されていない可能性があります。管理者に連絡するか、(利用できる場合は) Google / Discord でログインしてください。';
 const GTM_ID = process.env.GTM_ID || '';
@@ -161,7 +182,13 @@ app.use((req, res, next) => {
 });
 const sendGlassIndex = (res) => {
     res.set('Cache-Control', 'no-cache'); // 配置し直したらすぐ反映されるように
-    res.sendFile(path.join(GLASS_DIR, 'index.html'));
+    fs.readFile(path.join(GLASS_DIR, 'index.html'), 'utf8', (err, html) => {
+        if (err) {
+            console.error('ガラス版 index.html の読み込みエラー:', err);
+            return res.status(500).send('Internal Server Error');
+        }
+        res.type('html').send(applyBrand(html));
+    });
 };
 // 静的配信(public/index.html = /login への転送)より先に、トップ(/)を処理する
 // ページを開く前の関門(ガラス版・従来版どちらも)。画面の中身を一瞬でも見せないよう、サーバー側で決める:
@@ -195,6 +222,9 @@ app.get('/api/site-config', (req, res) => {
         discordUrl: /^https?:\/\//i.test(settings.get('web.discord_url')) ? settings.get('web.discord_url') : '',
         currencyName: settings.get('currency.name'),
         linkCommand: settings.get('account_link.link_command'),
+        brandMark: brand().mark,
+        brandText: brand().text,
+        faviconUrl: brand().favicon,
         // ガラス版を使える状態か(従来表示の画面に「ガラス版で開く」を出すかどうか)。Cookie に関係なく、設定とビルドの有無で決まる
         glassAvailable: glassEnabled() && glassBuilt()
     });
@@ -818,7 +848,7 @@ const sendHtmlWithGTM = (filePath, res) => {
             return res.status(500).send("Internal Server Error");
         }
 
-        let html = data;
+        let html = applyBrand(data);
         
         // GTM_IDが設定されている場合のみタグを挿入
             if (GTM_ID) {
@@ -957,10 +987,10 @@ app.post('/api/auth/register', registerLimiter, async (req, res) => {
 
         const verifyUrl = `${APP_BASE_URL}/api/auth/verify?token=${token}`;
         const mailOptions = {
-            from: FROM_EMAIL,
+            from: fromEmail(),
             to: email,
-            subject: '【MCペイ】新規登録アカウントの有効化',
-            text: `MCペイをご利用いただきありがとうございます。\n\n以下のリンクをクリックして、アカウント登録を完了させてください。\n\n▼ 登録を完了する\n${verifyUrl}\n\n※有効期限: 30分\n※このメールに心当たりがない場合は、破棄してください。`
+            subject: `【${brand().name}】新規登録アカウントの有効化`,
+            text: `${brand().name}をご利用いただきありがとうございます。\n\n以下のリンクをクリックして、アカウント登録を完了させてください。\n\n▼ 登録を完了する\n${verifyUrl}\n\n※有効期限: 30分\n※このメールに心当たりがない場合は、破棄してください。`
         };
 
         let info;
@@ -1073,9 +1103,9 @@ app.post('/api/auth/forgot-password', forgotPasswordLimiter, async (req, res) =>
 
             const resetUrl = `${APP_BASE_URL}/reset-password?token=${token}`;
             const mailOptions = {
-                from: FROM_EMAIL,
+                from: fromEmail(),
                 to: email,
-                subject: '【MCペイ】パスワード再設定のご案内',
+                subject: `【${brand().name}】パスワード再設定のご案内`,
                 text: `パスワード再設定のリクエストを受け付けました。\n\n以下のリンクをクリックして、新しいパスワードを設定してください。\n\n▼ パスワードを再設定する\n${resetUrl}\n\n※有効期限: 30分\n※このメールに心当たりがない場合は、破棄してください。`
             };
 

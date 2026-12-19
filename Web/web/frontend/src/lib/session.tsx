@@ -12,7 +12,17 @@ type SessionState = {
   logout: () => Promise<void>
 }
 
-const defaultSite: SiteConfig = { communityUrl: '', communityName: 'コミュニティサイト', discordUrl: '', currencyName: '円', linkCommand: '/mce link' }
+// サイト名(ロゴ)は、サーバーが index.html に埋め込んだ値を最初から使う(設定を取りに行く間に「MC」が一瞬出ないように)
+const boot = (typeof window !== 'undefined' && (window as unknown as { __MCE_BRAND__?: Partial<SiteConfig> }).__MCE_BRAND__) || {}
+const defaultSite: SiteConfig = {
+  communityUrl: '',
+  communityName: 'コミュニティサイト',
+  discordUrl: '',
+  currencyName: '円',
+  linkCommand: '/mce link',
+  brandMark: boot.brandMark || 'MC',
+  brandText: boot.brandText ?? 'ペイ',
+}
 const Ctx = createContext<SessionState | null>(null)
 
 export function SessionProvider({ children }: { children: ReactNode }) {

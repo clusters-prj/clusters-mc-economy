@@ -17,6 +17,7 @@
 | APIキー(`fjp_…`) | そのまま使える | キーは、ハッシュで照合するので、先頭の文字は無関係。新規発行は `mcp_…` |
 | `POST /api/internal/keys/*` | `POST /api/v1/internal/keys/*` | `X-Management-Secret` で呼んでいる外部プログラムがあれば、パスを変える |
 | `.env` の `MARKETPLACE_TAX_RATE` / `MARKETPLACE_TAX_ROUNDING` | 廃止 | マーケットの税も、ショップと同じ共有設定(`economy.tax_rate` / `rounding_method`)に統一 |
+| サイト名・ロゴ(旧の画面の名前) | 既定は「MCペイ」 | 旧の名前を使い続けるなら、`/admin/settings` の「Webサイト」で、ロゴの囲み文字・続きの文字・タブのアイコンを設定する |
 | 税率・通貨名・メッセージなど(`config.yml`) | 共有DB(`mce_settings`)と管理画面 `/admin/settings` | **移さないと既定値に戻る**(下の「設定の引き継ぎ」) |
 
 DB 名・ユーザー名(`fjeconomy` など)は、変えなくてよい。`config.yml` の `database.url` / `.env` の `DB_*` を、そのままにする。
