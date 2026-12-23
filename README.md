@@ -68,6 +68,17 @@ docker compose up -d --build
    ```
    このメールアドレスも `ADMIN_EMAILS` に入れておくこと(入れ忘れると、コマンドが教えてくれる)。
 
+### 退会と連携解除
+
+利用者は「設定」画面から、Minecraft の連携解除と退会ができる。本人がログインできないときは、管理者がコマンドで退会させる(残高のある法人口座があると、退会できない)。
+
+```bash
+docker compose exec web node delete-account.js user@example.com         # 対象の確認だけ
+docker compose exec web node delete-account.js user@example.com --yes   # 実行(元に戻せない)
+```
+
+ゲーム内の残高・取引履歴は残る。退会前に取ったバックアップには、その人の情報が残っている。
+
 ## バックアップと更新
 
 残高などのデータは、すべて DB にある。更新の前と、定期的に、バックアップを取る。

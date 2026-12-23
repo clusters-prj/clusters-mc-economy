@@ -19,6 +19,8 @@ const multer = require('multer');
 const { imageSize } = require('image-size');
 const pool = require('./db'); // この中で process.env が正常に使える
 const { isUserFacing, MAX_TRANSFER, lockBalances, debit, credit, resolveRecipient } = require('./money');
+const { SESSION_DIR, destroyUserSessions } = require('./sessions');
+const { lockActiveUser, unlinkMinecraft, deleteAccount, removeFiles } = require('./account-deletion');
 const settings = require('./settings'); // 共有DBの設定(mce_settings)
 const { JAVA_TABLES } = require('./java-schema'); // Minecraft側が作る共有テーブルの定義
 
@@ -154,22 +156,11 @@ app.use('/api/v1', require('./ext-api'));
 // (ページの関門がログイン情報を見るので、ページを返す処理より前に置く)
 // セッションの設定
 const sessionStore = new FileStore({
-    path: path.join(__dirname, 'sessions'),
+    path: SESSION_DIR,
     ttl: 60 * 60 * 24,
     retries: 0,
     logFn: () => {}
 });
-// あるユーザーのログイン状態を、全端末ぶん無効にする(パスワード再設定のあと)
-const destroyUserSessions = async (webUserId) => {
-    const { promisify } = require('util');
-    const files = await promisify(sessionStore.list.bind(sessionStore))();
-    for (const file of files) {
-        if (!file.endsWith('.json')) continue;
-        const sid = file.slice(0, -'.json'.length);
-        const data = await promisify(sessionStore.get.bind(sessionStore))(sid).catch(() => null); // 期限切れ・削除済み
-        if (data && data.webUserId === webUserId) await promisify(sessionStore.destroy.bind(sessionStore))(sid);
-    }
-};
 app.use(session({
     store: sessionStore,
     secret: process.env.SESSION_SECRET,
@@ -273,6 +264,7 @@ const oauthLimiter = createLimiter(15 * 60 * 1000, 40); // 開始とコールバ
 const registerLimiter = createLimiter(60 * 60 * 1000, 3);
 const forgotPasswordLimiter = createLimiter(60 * 60 * 1000, 3);
 const resetPasswordLimiter = createLimiter(30 * 60 * 1000, 5);
+const deleteAccountLimiter = createLimiter(15 * 60 * 1000, 5); // パスワードの総当たりを防ぐ
 const linkLimiter = createLimiter(10 * 60 * 1000, 10);
 const verifyLimiter = createLimiter(10 * 60 * 1000, 20);
 const buildQueryLimiter = createLimiter(10 * 60 * 1000, 20);
@@ -613,9 +605,12 @@ async function initDatabase() {
                 email VARCHAR(255) NOT NULL UNIQUE,
                 password_hash VARCHAR(255) NOT NULL,
                 discord_id VARCHAR(64) DEFAULT NULL,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                deleted_at TIMESTAMP NULL DEFAULT NULL
             )
         `);
+        // 退会の日時(入っている行は、個人情報を消した抜け殻)。既存のテーブルにも足す
+        await conn.query("ALTER TABLE web_users ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP NULL DEFAULT NULL");
         await conn.query(`
             CREATE TABLE IF NOT EXISTS web_user_identities (
                 provider VARCHAR(16) NOT NULL,
@@ -1255,6 +1250,7 @@ app.post('/api/auth/link', requireAuth, linkLimiter, async (req, res) => {
         conn = await pool.getConnection();
         await conn.beginTransaction();
 
+        await lockActiveUser(conn, req.session.webUserId);
         const rows = await conn.query("SELECT minecraft_uuid FROM link_codes WHERE code = ? AND expires_at > NOW() FOR UPDATE", [code]);
         if (rows.length === 0) throw new Error("コードが無効か、有効期限が切れています");
         
@@ -1289,6 +1285,58 @@ app.post('/api/auth/link', requireAuth, linkLimiter, async (req, res) => {
 
         await conn.commit();
         res.json({ success: true, message: `${accountType === 'JAVA' ? 'Java版' : '統合版'}アカウントの連携が完了しました！` });
+    } catch (err) {
+        if (conn) await conn.rollback().catch(() => {});
+        sendActionError(res, err);
+    } finally {
+        if (conn) conn.release();
+    }
+});
+
+// マイクラアカウントの連携解除。残高・購入したものは口座(UUID)に付いているので、連携し直せば元どおり使える。
+app.delete('/api/auth/link/:uuid', requireAuth, async (req, res) => {
+    let conn;
+    try {
+        conn = await pool.getConnection();
+        await conn.beginTransaction();
+        await unlinkMinecraft(conn, req.session.webUserId, req.params.uuid);
+        await conn.commit();
+        res.json({ success: true, message: "連携を解除しました" });
+    } catch (err) {
+        if (conn) await conn.rollback().catch(() => {});
+        sendActionError(res, err);
+    } finally {
+        if (conn) conn.release();
+    }
+});
+
+// 退会。本人確認として、パスワードか、直前(10分以内)の外部ログインでの再確認(oauth.js の ?reauth=1)が要る。
+const REAUTH_TTL_MS = 10 * 60 * 1000;
+app.post('/api/auth/delete-account', requireAuth, deleteAccountLimiter, async (req, res) => {
+    const { password } = req.body;
+    const webUserId = req.session.webUserId;
+    const reauthed = Date.now() - (req.session.reauthAt || 0) < REAUTH_TTL_MS;
+    let conn;
+    try {
+        conn = await pool.getConnection();
+        if (!reauthed) {
+            if (typeof password !== 'string' || !password) return res.status(400).json({ error: "本人確認のため、パスワードを入力してください" });
+            const rows = await conn.query("SELECT password_hash FROM web_users WHERE id = ? AND deleted_at IS NULL", [webUserId]);
+            if (rows.length === 0 || !(await bcrypt.compare(password, rows[0].password_hash))) {
+                return res.status(403).json({ error: "パスワードが間違っています" });
+            }
+        }
+        await conn.beginTransaction();
+        const files = await deleteAccount(conn, webUserId);
+        await conn.commit();
+
+        // ここから先は後始末。失敗しても退会は成立している
+        await removeFiles(files);
+        await new Promise((resolve) => req.session.destroy(() => resolve()));
+        await destroyUserSessions(webUserId);
+        res.clearCookie('connect.sid');
+        console.log(`[退会] web_user_id=${webUserId}`);
+        res.json({ success: true, message: "退会しました" });
     } catch (err) {
         if (conn) await conn.rollback().catch(() => {});
         sendActionError(res, err);
@@ -1341,8 +1389,11 @@ app.get('/api/user/me', requireAuth, async (req, res) => {
             type: 'Corporate'
         }));
 
+        const identities = await conn.query("SELECT provider FROM web_user_identities WHERE web_user_id = ?", [req.session.webUserId]);
+
         res.json({
             email: userRows[0].email,
+            login_providers: identities.map((i) => i.provider), // 退会の本人確認に使える外部ログイン
             // 画面に「管理」リンクを出すかの判定にだけ使う。権限の強制は各管理APIの requireAdmin が行う
             is_admin: ADMIN_EMAILS.includes(String(userRows[0].email).toLowerCase()),
             // 連携画面に「テスト用コードを発行」を出すか(.env の ENABLE_TEST_LINK=true + 管理者のとき)
@@ -1372,6 +1423,7 @@ app.post('/api/corporate-accounts', requireAuth, async (req, res) => {
         conn = await pool.getConnection();
         await conn.beginTransaction();
 
+        await lockActiveUser(conn, req.session.webUserId); // 同時に作って上限を超えるのも防ぐ
         const countRows = await conn.query(
             "SELECT COUNT(*) AS cnt FROM corporate_accounts WHERE owner_web_user_id = ? AND deleted_at IS NULL",
             [req.session.webUserId]

@@ -36,8 +36,17 @@ function renderLinkStatus(user) {
                 <p class="font-bold text-gray-700">${window.mce.escapeHtml(acc.player_name)} <span class="text-gray-400 font-normal">(${acc.type})</span></p>
                 <p class="text-gray-400 font-mono">${window.mce.escapeHtml(acc.uuid)}</p>
             </div>
-            <span class="text-gray-600">¥${window.mce.formatYen(acc.balance)}</span>
+            <div class="text-right">
+                <p class="text-gray-600">¥${window.mce.formatYen(acc.balance)}</p>
+                <button class="text-[10px] text-red-500 hover:text-red-700 font-bold unlinkBtn">連携を解除</button>
+            </div>
         `;
+        row.querySelector('.unlinkBtn').addEventListener('click', async () => {
+            if (!confirm(`「${acc.player_name}」の連携を解除しますか？\nゲーム内の残高は変わりません。購入したスキンやツールは、連携し直すまで使えません。`)) return;
+            const { res, data } = await window.mce.fetchJson(`/api/auth/link/${acc.uuid}`, { method: 'DELETE' });
+            if (!res.ok) return alert(data.error || '連携を解除できませんでした');
+            await loadSettings();
+        });
         listEl.appendChild(row);
     }
 }
@@ -205,6 +214,45 @@ document.getElementById('createCorpAccountBtn').addEventListener('click', async 
 });
 
 window.mce.onReloadNeeded(loadSettings);
+
+// 退会。パスワードか、外部ログインでの本人確認(?reauth=ok で戻ってくる)が要る
+(async () => {
+    const reauth = new URLSearchParams(location.search).get('reauth');
+    const verified = reauth === 'ok';
+    if (reauth !== null) {
+        const box = document.getElementById('deleteAccount');
+        const result = document.getElementById('reauthResult');
+        box.open = true;
+        result.hidden = false;
+        result.classList.add(verified ? 'text-green-700' : 'text-red-500');
+        result.textContent = verified ? '本人確認ができました。10分以内に手続きを終えてください。'
+            : reauth === 'mismatch' ? 'ログイン中のアカウントとは別のアカウントでした。' : '本人確認ができませんでした。もう一度お試しください。';
+        document.getElementById('deletePasswordBox').hidden = verified;
+        history.replaceState({}, '', '/settings');
+        box.scrollIntoView();
+    }
+    document.getElementById('deleteAccountBtn').addEventListener('click', async () => {
+        const password = document.getElementById('deletePassword').value;
+        if (!verified && !password) return alert('パスワードを入力してください');
+        if (!confirm('本当に退会しますか？この操作は取り消せません。')) return;
+        const { res, data } = await window.mce.fetchJson('/api/auth/delete-account', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(verified ? {} : { password })
+        });
+        if (!res.ok) return alert(data.error || '退会できませんでした');
+        alert('退会しました。ご利用ありがとうございました。');
+        window.location.href = '/login';
+    });
+    const [{ data: me }, { data: cfg }] = await Promise.all([window.mce.fetchJson('/api/user/me'), window.mce.fetchJson('/api/auth/providers')]);
+    for (const p of (cfg.providers || []).filter((x) => (me.login_providers || []).includes(x.id))) {
+        const a = document.createElement('a');
+        a.href = `/api/auth/oauth/${p.id}/start?reauth=1`;
+        a.className = 'block text-xs font-bold text-brand-700 underline';
+        a.textContent = `パスワードの代わりに、${p.label} で本人確認する`;
+        document.getElementById('reauthLinks').appendChild(a);
+    }
+})();
 // テスト連携(開発用・管理者のみ。サーバー側で ENABLE_TEST_LINK=true のときだけ有効)
 (async () => {
     const box = document.querySelector('[data-test-link]');

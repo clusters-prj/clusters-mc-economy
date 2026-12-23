@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { api, yen, type Account, type Json } from '@/lib/api'
 import { useDialogs } from '@/lib/dialogs'
+import { navigate, useLocation } from '@/lib/router'
 import { useSession } from '@/lib/session'
-import { Btn, Card, Heading, Muted, Pill } from '@/ui/ui'
+import { Btn, Card, Heading, Muted, Notice, Pill } from '@/ui/ui'
 import { Shell } from '@/ui/Shell'
 import { LinkCard } from './Main'
 
@@ -29,6 +30,14 @@ export default function Settings() {
     } else await dialogs.alert('作成失敗: ' + data.error)
   }
 
+  async function unlink(a: Account) {
+    const message = `「${a.player_name}」の連携を解除しますか？\nゲーム内の残高は変わりません。購入したスキンやツールは、連携し直すまで使えません。`
+    if (!(await dialogs.confirm(message, { okLabel: '解除する', danger: true }))) return
+    const { res, data } = await api(`/api/auth/link/${a.uuid}`, { method: 'DELETE' })
+    if (!res.ok) return void dialogs.alert(data.error || '連携を解除できませんでした')
+    await reload()
+  }
+
   const edition = (label: string, a: Account | undefined, missing: string) => (
     <div className="rounded-xl bg-black/20 p-3">
       <div className="mb-1 flex items-center justify-between">
@@ -39,7 +48,10 @@ export default function Settings() {
         <>
           <p className="text-sm font-bold">{a.player_name}</p>
           <p className="break-all font-mono text-[11px] text-white/50">UUID: {a.uuid}</p>
-          <p className="mt-1 text-xs text-white/70">残高: {yen(a.balance)} {unit}</p>
+          <div className="mt-1 flex items-center justify-between">
+            <p className="text-xs text-white/70">残高: {yen(a.balance)} {unit}</p>
+            <button className="text-[11px] font-bold text-rose-300" onClick={() => void unlink(a)}>連携を解除</button>
+          </div>
         </>
       ) : (
         <p className="text-sm text-white/50">{missing}</p>
@@ -84,7 +96,86 @@ export default function Settings() {
           ログアウト
         </Btn>
       </div>
+      <DeleteAccountCard />
     </Shell>
+  )
+}
+
+const PROVIDER_LABELS: Record<string, string> = { google: 'Google', discord: 'Discord' }
+
+function DeleteAccountCard() {
+  const { user, reload } = useSession()
+  const { search } = useLocation()
+  const dialogs = useDialogs()
+  const [reauth] = useState(() => search.get('reauth')) // 外部ログインでの本人確認から戻ってきた結果
+  const [open, setOpen] = useState(reauth !== null)
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [providers, setProviders] = useState<string[]>([])
+  const verified = reauth === 'ok'
+  const submitRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (reauth === null) return
+    window.history.replaceState({}, '', '/settings')
+    // 続きの操作が見えるように、退会の欄まで移動する(画面の切り替えで先頭へ戻された後に行う)
+    const timer = setTimeout(() => submitRef.current?.scrollIntoView({ block: 'center' }), 300)
+    return () => clearTimeout(timer)
+  }, [reauth])
+  useEffect(() => {
+    if (open) void api('/api/auth/providers').then(({ data }) => setProviders((data.providers ?? []).map((p: { id: string }) => p.id)))
+  }, [open])
+  const usable = (user?.login_providers ?? []).filter((id) => providers.includes(id))
+
+  async function submit() {
+    if (!verified && !password) return void dialogs.alert('パスワードを入力してください')
+    if (!(await dialogs.confirm('本当に退会しますか？この操作は取り消せません。', { okLabel: '退会する', danger: true }))) return
+    setBusy(true)
+    const { res, data } = await api('/api/auth/delete-account', { json: verified ? {} : { password } })
+    setBusy(false)
+    if (!res.ok) return void dialogs.alert(data.error || '退会できませんでした')
+    await dialogs.alert('退会しました。ご利用ありがとうございました。')
+    await reload()
+    navigate('/login', { replace: true })
+  }
+
+  return (
+    <Card>
+      <Heading>退会</Heading>
+      <Muted className="mb-3">このサイトのアカウントを削除します。</Muted>
+      {!open ? (
+        <Btn onClick={() => setOpen(true)}>退会の手続きへ</Btn>
+      ) : (
+        <div className="flex flex-col gap-3">
+          <ul className="list-disc space-y-1 pl-5 text-xs text-white/70">
+            <li>メールアドレス・パスワード・外部ログインの情報を削除し、すべての端末からログアウトします。</li>
+            <li>Minecraftとの連携を解除します。ゲーム内の残高・ショップ・取引履歴は残ります。</li>
+            <li>法人口座を閉鎖します。残高が残っていると退会できません。</li>
+            <li>出品の販売を終了します。購入済みの人は引き続き利用できます。</li>
+          </ul>
+          {(reauth === 'failed' || reauth === 'mismatch') && (
+            <Notice tone="error">
+              {reauth === 'mismatch' ? 'ログイン中のアカウントとは別のアカウントでした。' : '本人確認ができませんでした。もう一度お試しください。'}
+            </Notice>
+          )}
+          {verified ? (
+            <p className="text-xs font-bold text-emerald-300">本人確認ができました。10分以内に手続きを終えてください。</p>
+          ) : (
+            <>
+              <GlassInput type="password" autoComplete="current-password" placeholder="パスワード" value={password} onValueChange={setPassword} clearLabel="入力を消す" />
+              {usable.map((id) => (
+                <a key={id} className="text-xs font-bold text-violet-300 underline" href={`/api/auth/oauth/${id}/start?reauth=1`}>
+                  パスワードの代わりに、{PROVIDER_LABELS[id] ?? id} で本人確認する
+                </a>
+              ))}
+            </>
+          )}
+          <div ref={submitRef}>
+            <Btn variant="danger" disabled={busy} onClick={() => void submit()}>退会する</Btn>
+          </div>
+        </div>
+      )}
+    </Card>
   )
 }
 

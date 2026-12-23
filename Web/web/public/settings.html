@@ -79,6 +79,24 @@
             </div>
         </div>
 
+        <div class="bg-white rounded-2xl shadow-md p-6">
+            <details id="deleteAccount">
+                <summary class="text-sm font-bold text-gray-800 cursor-pointer">退会</summary>
+                <ul class="text-xs text-gray-500 list-disc pl-5 my-3 space-y-1">
+                    <li>メールアドレス・パスワード・外部ログインの情報を削除し、すべての端末からログアウトします。</li>
+                    <li>Minecraftとの連携を解除します。ゲーム内の残高・ショップ・取引履歴は残ります。</li>
+                    <li>法人口座を閉鎖します。残高が残っていると退会できません。</li>
+                    <li>出品の販売を終了します。購入済みの人は引き続き利用できます。</li>
+                </ul>
+                <p id="reauthResult" hidden class="text-xs font-bold mb-3"></p>
+                <div id="deletePasswordBox">
+                    <input type="password" id="deletePassword" autocomplete="current-password" class="w-full border border-gray-300 rounded-xl px-4 py-2 text-sm focus:outline-none focus:border-brand-600" placeholder="パスワード">
+                    <div id="reauthLinks" class="mt-2 space-y-1"></div>
+                </div>
+                <button id="deleteAccountBtn" class="mt-3 bg-red-500 hover:bg-red-600 text-white text-sm font-bold rounded-xl px-4 py-2">退会する</button>
+            </details>
+        </div>
+
         <div data-glass-switch hidden class="bg-white rounded-2xl shadow-md p-6">
             <h3 class="text-sm font-bold text-gray-800 mb-1">表示の切り替え</h3>
             <p class="text-xs text-gray-400 mb-3">いまは従来の表示です。新しい「ガラス版」の表示に戻せます。</p>

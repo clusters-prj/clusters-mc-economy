@@ -2,7 +2,7 @@
 const { describe, it, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const path = require('node:path');
 const bcrypt = require('bcrypt');
 const { resetDatabase, createPool, serverEnv, GOV } = require('./helpers');
@@ -150,6 +150,68 @@ describe('残高の整合性・公開範囲・認証(実サーバー)', () => {
         });
         it('他サイトへの埋め込みを禁止するヘッダーが付く', async () => {
             assert.match((await call('GET', '/login')).headers.get('content-security-policy'), /frame-ancestors 'self'/);
+        });
+    });
+
+    describe('連携解除と退会', () => {
+        const link = async (cookie, uuid, code) => {
+            await pool.query('INSERT INTO link_codes (code, minecraft_uuid, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 5 MINUTE))', [code, uuid]);
+            return call('POST', '/api/auth/link', { cookie, body: { code } });
+        };
+        const leave = (cookie, password) => call('POST', '/api/auth/delete-account', { cookie, body: { password }, headers: { 'X-Forwarded-For': `10.8.0.${++ip}` } });
+        const names = async (cookie) => (await call('GET', '/api/user/me', { cookie })).json.accounts.map((a) => a.player_name);
+
+        it('自分の連携だけを解除でき、残高は変わらず、連携し直せる', async () => {
+            assert.equal((await call('DELETE', `/api/auth/link/${U1}`, { cookie: user })).status, 400);
+            assert.deepEqual(await names(admin), ['Taro']);
+            assert.equal((await call('DELETE', `/api/auth/link/${U2}`, { cookie: user })).status, 200);
+            assert.deepEqual(await names(user), []);
+            assert.equal(await balance(U2), 100);
+            assert.equal((await link(user, U2, '111111')).status, 200);
+            assert.deepEqual(await names(user), ['Hanako']);
+        });
+        it('退会: パスワードと法人口座の残高を確認する。売れた出品は購入者に残し、個人情報は消す', async () => {
+            const corp = (await call('POST', '/api/corporate-accounts', { cookie: user, body: { name: '店' } })).json.account.uuid;
+            const add = async (title) => Number((await pool.query(`INSERT INTO marketplace_listings (seller_web_user_id, seller_uuid, item_type, title, price, edition_type, file_path, file_original_name, file_size, file_mime)
+                VALUES (2, ?, 'media', ?, 10, 'unlimited', 'none.png', 'x', 1, 'image/png')`, [U2, title])).insertId);
+            const sold = await add('sold'), unsold = await add('unsold');
+            assert.equal((await call('POST', `/api/marketplace/listings/${sold}/purchase`, { cookie: admin, body: {} })).status, 200);
+
+            assert.equal((await leave(user, 'wrong-password')).status, 403);
+            await pool.query('UPDATE mce_balances SET balance = 5 WHERE uuid = ?', [corp]);
+            const blocked = await leave(user, 'password-2');
+            assert.equal(blocked.status, 400);
+            assert.match(blocked.json.error, /店/);
+            assert.deepEqual(await names(user), ['Hanako'], '断られたときは何も変わらない');
+            await pool.query('UPDATE mce_balances SET balance = 0 WHERE uuid = ?', [corp]);
+
+            const other = (await login('user@example.com', 'password-2')).cookie;
+            const before = await balance(U2);
+            assert.equal((await leave(user, 'password-2')).status, 200);
+            for (const c of [user, other]) assert.equal((await call('GET', '/api/user/me', { cookie: c })).status, 401);
+            assert.equal((await login('user@example.com', 'password-2')).status, 401);
+            assert.equal(await balance(U2), before, 'ゲーム内の残高は残る');
+            const [row] = await pool.query('SELECT email, discord_id, deleted_at FROM web_users WHERE id = 2');
+            assert.equal(row.email, 'deleted-2@deleted.invalid');
+            assert.ok(row.deleted_at);
+            assert.equal((await call('POST', '/api/wallet/send', { cookie: admin, body: { to_player: corp, amount: 1 } })).status, 400, '閉鎖した法人口座には送れない');
+            const mine = await call('GET', '/api/marketplace/my-collection', { cookie: admin });
+            assert.ok(mine.text.includes('sold'), '購入した人のコレクションには残る');
+            assert.deepEqual((await pool.query('SELECT id, status FROM marketplace_listings WHERE id IN (?, ?)', [sold, unsold])).map((l) => [l.id, l.status]), [[sold, 'removed']]);
+            assert.equal((await link(admin, U2, '222222')).status, 400, 'Java版は1つまで(admin は連携済み)');
+        });
+        it('delete-account.js: 付けなければ表示だけ、--yes で退会させ、ログイン中の端末も切れる', async () => {
+            await pool.query("INSERT INTO web_users (email, password_hash) VALUES ('ask@example.com', ?)", [await bcrypt.hash('password-3', 4)]);
+            const c = (await login('ask@example.com', 'password-3')).cookie;
+            assert.equal((await link(c, U2, '333333')).status, 200, '退会した人のMinecraftアカウントを、別のWebアカウントに連携できる');
+            const run = (...args) => spawnSync('node', ['delete-account.js', ...args], { cwd: path.join(__dirname, '..'), env: serverEnv(), encoding: 'utf8' });
+            const dry = run('ask@example.com');
+            assert.equal(dry.status, 0, dry.stderr);
+            assert.match(dry.stdout, /Hanako/);
+            assert.equal((await call('GET', '/api/user/me', { cookie: c })).status, 200);
+            assert.equal(run('ask@example.com', '--yes').status, 0);
+            assert.equal((await call('GET', '/api/user/me', { cookie: c })).status, 401);
+            assert.equal(run('ask@example.com', '--yes').status, 1, '2回目は見つからない');
         });
     });
 

@@ -195,6 +195,35 @@ describe('Google / Discord ログイン(実サーバー+偽の認証サーバー
         assert.deepEqual(j.providers.map((p) => p.id), ['google']);
     });
 
+    it('退会: 外部ログインでの本人確認。別のアカウントでは通らず、同じアカウントなら退会でき、再登録は新しいアカウントになる', async () => {
+        await stopServer();
+        await startServer();
+        people.d1 = { id: 'g-del', email: 'leaver@example.com', verified: true };
+        people.d2 = { id: 'g-other', email: 'other@example.com', verified: true };
+        await oauthLogin('google', 'd2');
+        const { cookie } = await oauthLogin('google', 'd1');
+        const reauth = async (code) => {
+            const s = await fetch(`${BASE}/api/auth/oauth/google/start?reauth=1`, { redirect: 'manual', headers: { ...H, Cookie: cookie } });
+            await new Promise((r) => setTimeout(r, 300));
+            const state = new URL(s.headers.get('location')).searchParams.get('state');
+            const cb = await fetch(`${BASE}/api/auth/oauth/google/callback?code=${code}&state=${state}`, { redirect: 'manual', headers: { ...H, Cookie: cookie } });
+            await new Promise((r) => setTimeout(r, 300));
+            return cb.headers.get('location');
+        };
+        const del = () => fetch(`${BASE}/api/auth/delete-account`, { method: 'POST', headers: { ...H, Cookie: cookie } }).then((r) => r.status);
+        assert.deepEqual((await me(cookie)).j.login_providers, ['google']);
+        assert.equal(await del(), 400, '本人確認なしでは退会できない');
+        assert.equal(await reauth('d2'), '/settings?reauth=mismatch');
+        assert.equal(await del(), 400);
+        assert.equal((await me(cookie)).j.email, 'leaver@example.com', '別のアカウントに切り替わらない');
+        assert.equal(await reauth('d1'), '/settings?reauth=ok');
+        assert.equal(await del(), 200);
+        assert.equal((await me(cookie)).s, 401);
+        const again = await oauthLogin('google', 'd1');
+        assert.deepEqual((await me(again.cookie)).j.accounts, []);
+        assert.equal(Number((await pool.query("SELECT COUNT(*) n FROM web_users WHERE email = 'leaver@example.com'"))[0].n), 1);
+    });
+
     it('create-admin.js: メール確認なしでアカウントを作り、そのパスワードでログインできる', async () => {
         const { spawnSync } = require('node:child_process');
         const run = (...args) => spawnSync('node', ['create-admin.js', ...args], { cwd: WEB, env: serverEnv({ ADMIN_EMAILS: 'boss@example.com' }), encoding: 'utf8' });

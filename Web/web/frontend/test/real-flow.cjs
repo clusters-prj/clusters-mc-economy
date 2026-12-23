@@ -49,8 +49,8 @@ const until = async (cond, timeout = 20000) => { for (const end = Date.now() + t
     await db.query("INSERT INTO mce_build_rewards (server_id, period_start, period_end, minecraft_uuid, player_name, blocks_placed, blocks_broken, score, points_granted) VALUES ('mc1', DATE_SUB(NOW(), INTERVAL 3 HOUR), NOW(), ?, 'Taro_MC', 300, 20, 280, 280)", [U1]);
     const bal = async (u) => BigInt((await db.query('SELECT balance FROM mce_balances WHERE uuid = ?', [u]))[0].balance);
 
-    const lg = async (email) => {
-        const r = await fetch(BASE + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json', ...H }, body: JSON.stringify({ email, password: 'pw12345' }) });
+    const lg = async (email, ip = '10.0.0.1') => { // ログインの回数制限(IPごと)に、テスト自身が当たらないようにする
+        const r = await fetch(BASE + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': ip, ...H }, body: JSON.stringify({ email, password: 'pw12345' }) });
         await sleep(400);
         return r.headers.getSetCookie()[0].split(';')[0];
     };
@@ -237,6 +237,38 @@ const until = async (cond, timeout = 20000) => { for (const end = Date.now() + t
         t = await text(); ok(t.includes('EMERALD') && t.includes('売上の多いオーナー') && t.includes('3 店'), '従来版: ショップ(全体)');
         await pg.goto(BASE + '/shops?classic=0', { waitUntil: 'networkidle' }); await pg.waitForTimeout(500);
         ok((await (await fetch(BASE + '/marketplace-preview', { headers: H })).text()).includes('three'), '設計図プレビューは従来ページのまま');
+
+        // 連携解除と退会(ガラス版・従来版)。ほかの確認に影響しないよう、専用の利用者で行う
+        const U3 = '33333333-3333-3333-3333-333333333333';
+        await db.query("INSERT INTO mce_balances (uuid, player_name, balance) VALUES (?, 'Jiro', 700)", [U3]);
+        for (const [i, classic] of [false, true].entries()) {
+            const name = classic ? '従来版' : 'ガラス版', email = `leave${i}@example.com`;
+            const id = Number((await db.query('INSERT INTO web_users (email, password_hash) VALUES (?, ?)', [email, hash])).insertId);
+            const links = async () => Number((await db.query('SELECT COUNT(*) AS n FROM account_links WHERE web_user_id = ?', [id]))[0].n);
+            const gone = async () => (await db.query('SELECT deleted_at FROM web_users WHERE id = ?', [id]))[0].deleted_at !== null;
+            await db.query('INSERT INTO account_links (web_user_id, minecraft_uuid) VALUES (?, ?)', [id, U3]);
+            const c2 = await browser.newContext({ viewport: { width: 390, height: 844 }, extraHTTPHeaders: H });
+            const [key, value] = (await lg(email, `10.0.1.${i + 1}`)).split('=');
+            await c2.addCookies([{ name: key, value: decodeURIComponent(value), url: BASE }]);
+            const p2 = await c2.newPage();
+            p2.on('pageerror', (e) => errs.push(p2.url() + ' pageerror: ' + e.message));
+            p2.on('dialog', (d) => d.accept()); // 従来版の confirm / alert
+            await p2.goto(`${BASE}/settings?classic=${classic ? 1 : 0}`, { waitUntil: 'networkidle' });
+            await p2.click('button:has-text("連携を解除")');
+            if (!classic) await p2.click('button:text-is("解除する")');
+            await until(async () => (await links()) === 0);
+            ok((await links()) === 0 && (await bal(U3)) === 700n, `${name}: 連携を解除でき、残高は変わらない`);
+            if (classic) await p2.click('#deleteAccount summary'); else await p2.click('button:has-text("退会の手続きへ")');
+            await p2.fill('input[type=password]', 'pw12345');
+            await p2.click('button:text-is("退会する")');
+            if (!classic) { await p2.waitForTimeout(500); await p2.click('button:text-is("退会する") >> nth=-1'); }
+            await until(gone);
+            ok(await gone(), `${name}: 退会できる`);
+            if (!classic) await p2.click('[role=dialog] button:has-text("閉じる")');
+            await p2.waitForURL('**/login', { timeout: 8000 });
+            ok(true, `${name}: 退会後はログイン画面へ戻る`);
+            await c2.close();
+        }
         ok(errs.length === 0, 'ブラウザのエラーなし ' + errs.slice(0, 3).join(' || '));
     } catch (e) {
         fails++;

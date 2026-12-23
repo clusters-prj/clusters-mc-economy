@@ -200,7 +200,7 @@
 ### 5.1 アカウント系
 | テーブル | 列 |
 |---|---|
-| `web_users` | `id` PK / `email` UNIQUE / `password_hash` / `discord_id` / `created_at` |
+| `web_users` | `id` PK / `email` UNIQUE / `password_hash` / `discord_id` / `created_at` / `deleted_at`（退会日時。個人情報を消した行） |
 | `account_links` | PK `(web_user_id, minecraft_uuid)` / FK `web_user_id`→web_users ON DELETE CASCADE。1 つの Web アカウントに複数の Minecraft UUID（Java・Bedrock）を紐付けられる |
 | `email_verifications` | `email` PK / `password_hash` / `token` / `expires_at` |
 | `password_resets` | `email` PK / `token` / `expires_at` |

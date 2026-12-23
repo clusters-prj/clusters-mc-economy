@@ -7,6 +7,8 @@ export type Me = {
   /** 開発用: テスト連携を使えるか(サーバーで ENABLE_TEST_LINK=true + 管理者) */
   test_link?: boolean
   discord_id?: string | null
+  /** 結びついている外部ログイン(google / discord) */
+  login_providers?: string[]
   accounts?: Account[]
   corporate_accounts?: Account[]
 }

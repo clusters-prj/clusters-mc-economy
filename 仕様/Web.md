@@ -52,6 +52,8 @@
 | `GET /api/auth/providers` | ログイン画面用。有効な外部ログインの一覧と、メール送信が設定されているか（`mail`） |
 | `GET /api/auth/oauth/:provider/start` / `callback` | Google / Discord でのログイン（OAuth 2.0 認可コードフロー、`oauth.js`） |
 | `POST /api/auth/link` | ゲーム内 `/mce link` の 6 桁コードを消費して `account_links` に紐付け |
+| `DELETE /api/auth/link/:uuid` | 自分の連携を解除する（残高・購入したものは UUID に付いたまま残る） |
+| `POST /api/auth/delete-account` | 退会。`password`、または 10 分以内の外部ログインでの本人確認（`/api/auth/oauth/:provider/start?reauth=1`）が必要。15 分 5 回まで |
 
 外部ログインのルール:
 - 各社が **確認済み** と返したメールアドレスだけを信用する（未確認は `oauth_error=unverified` で拒否）。`state` をセッションと照合し、成功時はセッションを作り直す。
@@ -63,6 +65,13 @@
 - コードは `link_codes` にあり、有効期限内であること。連携対象の UUID が `mce_balances` に存在すること。
 - 1 つの Minecraft アカウントは 1 つの Web アカウントにしか紐付けられない。
 - 1 つの Web アカウントに紐付けられるのは **Java 版 1 つ + 統合版 1 つまで**（UUID が `00000000-0000-0000-` で始まる、またはプレイヤー名が `.` で始まるものを Bedrock とみなす）。
+
+退会のルール（`account-deletion.js`。設定画面と、管理者用の `node delete-account.js <メール> [--yes]` が共用）:
+- `web_users` の行は消さず、メールを `deleted-<id>@deleted.invalid` に、パスワードを推測不能な値に置き換えて `deleted_at` を立てる。行を消すと、購入者が参照している出品や、法人口座の削除済みの記録まで連鎖して消えるため。
+- `account_links`・`web_user_identities`・`email_verifications`・`password_resets`・全端末のセッションを消す。同じメールアドレスで登録し直すと、別の新しいアカウントになる。
+- 残高が 0 でない法人口座があれば断る。残高 0 の法人口座は閉鎖し、API キーも消す。
+- 出品は、売れたものは `status='removed'` にして購入者が使い続けられるようにし、1 度も売れていないものはファイルごと消す。
+- ゲーム側のデータ（残高・ショップ・取引履歴。取引の説明文も含む）は変えない。
 
 ### 1.5 ユーザー・法人口座・送金
 

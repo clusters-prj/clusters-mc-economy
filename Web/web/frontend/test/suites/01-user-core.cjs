@@ -1,3 +1,4 @@
+let pw; // 退会のときに送られたパスワード
 module.exports={api:{},narrow:true,tests:[
  {name:'フッター: 設定したコミュニティサイトとDiscordのリンクが出る',path:'/main',expect:['コミュニティ','Discord'],after:async pg=>(await pg.locator('footer a:has-text("Discord")').getAttribute('href'))==='https://discord.example.com/invite/test'&&(await pg.locator('footer a:has-text("コミュニティ")').getAttribute('href'))==='https://example.com'},
  {name:'フッター: 未設定ならリンクを出さない',path:'/main',api:{'/api/site-config':()=>({currencyName:'円',communityUrl:'',communityName:'コミュニティサイト',discordUrl:''})},expect:['現在の総残高'],absent:['Discord','コミュニティサイト']},
@@ -45,5 +46,14 @@ module.exports={api:{},narrow:true,tests:[
  {name:'パスワード再設定フォーム',path:'/reset-password?token=abc',api:{'/api/user/me':()=>({__status:401,body:{}})},expect:['新しいパスワードを設定','パスワードを更新する']},
  {name:'履歴',path:'/history',expect:['履歴','Player0','個人送金','さらに読み込む','入金'],shot:'s1-history',run:async pg=>{await pg.click('text=Player1');await pg.waitForTimeout(300);},after:async pg=>(await pg.evaluate(()=>document.body.innerText)).includes('取引の詳細')},
  {name:'設定',path:'/settings',api:{'/api/corporate-accounts/c1/api-keys':()=>[{id:1,key_name:'Web発行',key_hint:'ab12'}]},expect:['Minecraft連携ステータス','Java版','統合版','法人口座','株式会社サンプル','corp_sample','APIキー'],shot:'s1-settings'},
+{name:'設定: 連携を解除する',path:'/settings',api:{'DELETE /api/auth/link/u1':()=>({success:true})},run:async pg=>{
+   await pg.click('button:has-text("連携を解除") >> nth=0');await pg.waitForTimeout(400);await pg.click('button:has-text("解除する")');await pg.waitForTimeout(600);
+ },after:async(pg,{calls})=>calls.includes('DELETE /api/auth/link/u1')},
+ {name:'設定: 退会(パスワードで確認)',path:'/settings',api:{'/api/auth/delete-account':({req})=>{pw=req.postDataJSON().password;return{success:true};}},run:async pg=>{
+   await pg.click('button:has-text("退会の手続きへ")');await pg.waitForTimeout(400);await pg.fill('input[type=password]','secret-pw');
+   await pg.click('button:text-is("退会する")');await pg.waitForTimeout(500);await pg.click('button:text-is("退会する") >> nth=-1');await pg.waitForTimeout(700);
+ },expect:['退会しました'],after:async(pg,{calls})=>calls.includes('POST /api/auth/delete-account')&&pw==='secret-pw',shot:'s2-delete'},
+ {name:'設定: 外部ログインで本人確認して戻ると、パスワード欄なしで退会できる',path:'/settings?reauth=ok',expect:['本人確認ができました','退会する'],absent:['退会の手続きへ'],
+  after:async pg=>(await pg.locator('input[type=password]').count())===0&&new URL(pg.url()).search===''&&(await pg.locator('button:text-is("退会する")').evaluate(e=>{const r=e.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight;})),shot:'s3-reauth'},
  {name:'存在しないURL',path:'/nope',expect:['ページが見つかりません']},
 ]};
