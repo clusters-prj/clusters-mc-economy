@@ -1,5 +1,5 @@
 name: MCEconomy
-version: 2.0.1
+version: '${project.version}'
 description: Integrated economy system for Paper servers with database sync
 author: Clusters-PRJ
 website: https://github.com/clusters-prj/clusters-mc-economy

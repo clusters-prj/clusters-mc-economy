@@ -13,10 +13,10 @@ Paper Minecraft サーバー向けの完全独自設計の経済システムで�
 
 ## 必要な環境
 
-- **Java**: 17 以上
-- **Paper**: 1.21 以上
-- **MariaDB/MySQL**: 8.0 以上
-- **Maven**: 3.9 以上（ビルド時）
+- **Paper**: 26.1.2 以上（`plugin.yml` の `api-version`。これより古い Paper では読み込まれません）
+- **Java**: 使う Paper が求める版（Paper 26.1 系は 25）
+- **MariaDB**: 10.7 以上（`UUID` 型を使うため。MySQL では動きません）
+- **Maven**: 3.9 以上と JDK 25（自分でビルドするときだけ）
 
 ## セットアップ手順
 
@@ -32,22 +32,22 @@ GRANT ALL PRIVILEGES ON mceconomy.* TO 'mceconomy'@'%';
 FLUSH PRIVILEGES;
 ```
 
-### 2. プラグインのビルド
+### 2. プラグインの入手
+
+[Releases](https://github.com/clusters-prj/clusters-mc-economy/releases) に `mc-economy-<バージョン>.jar` があれば、それを使います。自分でビルドするときは、リポジトリのルートで実行します。
 
 ```bash
-git clone <repository-url> MCEconomy
-cd MCEconomy
-mvn clean package
+git clone https://github.com/clusters-prj/clusters-mc-economy.git
+cd clusters-mc-economy
+mvn -B clean package
 ```
 
-ビルド成功後、`target/mc-economy-1.0.0.jar` が生成されます。
+`プラグイン/MCEconomy/target/mc-economy-<バージョン>.jar` ができます（`original-` で始まるほうは使いません）。
+「Child module … does not exist」と出るときは、文字コードの設定が原因です。`export LC_ALL=C.UTF-8` を実行してからやり直してください。
 
 ### 3. インストール
 
-```bash
-# Paper サーバーの plugins フォルダにコピー
-cp target/mc-economy-1.0.0.jar /path/to/server/plugins/
-```
+jar を Paper サーバーの `plugins/` に置きます。
 
 ### 4. 設定ファイルの編集
 
@@ -76,6 +76,26 @@ economy:
 stop
 # サーバーを再起動
 ```
+
+### 6. プレイヤーに権限を付ける
+
+**権限はすべて既定で付いていません**（OP も含む。例外は `mce.arena.bypass` だけ）。このままでは誰もコマンドを使えないので、権限プラグインで付けます。LuckPerms の例:
+
+```
+/lp group default permission set mce.use true
+/lp group default permission set mce.pay true
+/lp group admin permission set mce.admin true
+/lp group admin permission set mce.reload true
+```
+
+| 権限 | できること |
+|---|---|
+| `mce.use` | 残高の確認など、基本のコマンド |
+| `mce.pay` | 送金 |
+| `mce.shop.create` / `mce.shop.delete` / `mce.shop.manage` | ショップの作成・削除・管理 |
+| `mce.admin` / `mce.reload` | 残高の付与・没収・設定 / 設定の再読み込み |
+| `mce.government` | 政府口座の管理 |
+| `mce.government.set` | 政府口座の残高を直接書き換える（注意） |
 
 ## 使用コマンド
 
@@ -204,7 +224,7 @@ config.yml を編集した後、以下のコマンドで変更を反映させま
 |----|-----|------|
 | uuid | VARCHAR(36) | プレイヤー/政府のUUID（主キー） |
 | player_name | VARCHAR(16) | プレイヤー名 |
-| balance | INT | 所持金（整数） |
+| balance | BIGINT | 所持金（整数） |
 | last_update | TIMESTAMP | 最終更新時刻 |
 
 ### mce_shops（モブショップ）
@@ -245,7 +265,7 @@ NPC店主の設定と在庫を管理。
 | id | INT | 記録ID（主キー、自動採番） |
 | timestamp | DATETIME | 記録日時 |
 | type | VARCHAR(20) | 種類（TAX_IN, EVENT_OUT等） |
-| amount | INT | 金額（整数） |
+| amount | BIGINT | 金額（整数） |
 | description | TEXT | 説明 |
 
 ## トラブルシューティング
@@ -317,17 +337,17 @@ permissions:
 
 例:
 ```yaml
-# server1 (VMID 101)
+# server1
 server:
   id: "mc1"
   name: "Main Server"
 
-# server2 (VMID 301)
+# server2
 server:
   id: "mc2"
   name: "Survival Server"
 
-# server3 (External PC)
+# server3
 server:
   id: "mc3"
   name: "Creative Server"
@@ -337,13 +357,12 @@ server:
 
 - ✅ `config.yml` のパスワードを強力に設定
 - ✅ MariaDB のリモートアクセスを制限（VPN/IPホワイトリスト）
-- ✅ Web API token を変更
 - ✅ 定期的にデータベースをバックアップ
 - ✅ `mce.admin` 権限を信頼できるプレイヤーのみに付与
 
 ## ライセンス
 
-© 2024 Clusters-Prj. All rights reserved.
+[AGPL-3.0](../../LICENSE)
 
 ## サポート
 

@@ -14,6 +14,8 @@ export type SiteConfig = {
   communityUrl: string
   communityName: string
   discordUrl: string
+  /** ソースコードの入手先(AGPL-3.0) */
+  sourceUrl: string
   currencyName: string
   linkCommand: string
   /** ロゴの枠に入る文字(サイト名 = brandMark + brandText) */

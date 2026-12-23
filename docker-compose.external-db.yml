@@ -31,6 +31,7 @@ services:
       MINESKIN_API_KEY: ${MINESKIN_API_KEY:-} # スキン画像の登録(未設定でも動くが、MineSkin の制限が厳しくなる)
       GTM_ID: ${GTM_ID:-}
       ENABLE_TEST_LINK: ${ENABLE_TEST_LINK:-false}
+      TRUST_PROXY: ${TRUST_PROXY:-1} # 手前のプロキシの段数。プロキシなしで直接公開するなら 0
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-}

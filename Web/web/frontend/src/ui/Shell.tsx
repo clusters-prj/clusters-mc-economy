@@ -51,7 +51,12 @@ function Footer() {
         </div>
       )}
       <div className="mx-auto mt-1 max-w-xs border-t border-white/10 px-6 pt-3 leading-relaxed">
-        <p className="text-[11px] font-semibold tracking-wide text-white/60">&copy; 2026 Clusters MC Economy / clusters-prj.com</p>
+        <p className="text-[11px] font-semibold tracking-wide text-white/60">
+          <span className="inline-block">Powered by Clusters MC Economy</span>{' / '}
+          <a href={site.sourceUrl} target="_blank" rel="noopener" className="inline-block underline hover:text-white/80">
+            ソースコード (AGPL-3.0)
+          </a>
+        </p>
         {/* 句の切れ目でだけ折り返す(最後の行に1〜2文字だけ残らないように) */}
         <p className="mt-1 text-[11px] text-white/40">
           <span className="inline-block">表示される通貨は仮想のものであり、</span>

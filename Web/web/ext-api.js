@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const pool = require('./db');
+const { isUserFacing, MAX_TRANSFER, lockBalances, debit, credit, resolveRecipient } = require('./money');
 
 const router = express.Router();
 
@@ -152,11 +153,13 @@ router.get('/wallet/analytics', apiLimiter, requireApiKey, async (req, res) => {
 
 // [APIキー認証専用] 自動送金エンドポイント
 router.post('/wallet/send', apiLimiter, requireApiKey, async (req, res) => {
-    const { to_player, amount } = req.body;
+    const { to_player, amount } = req.body || {};
     
     const parsedAmount = parseAmount(amount);
     if (parsedAmount === null) return res.status(400).json({ error: "金額を正しい整数形式で指定してください" });
     if (!to_player || parsedAmount <= 0n) return res.status(400).json({ error: "送金先、または金額が正しくありません" });
+
+    if (parsedAmount > MAX_TRANSFER) return res.status(400).json({ error: `1回に送れるのは ${MAX_TRANSFER} までです` });
 
     const fromUuid = req.minecraftUuid; // APIキーから特定した送金元UUID
 
@@ -165,24 +168,15 @@ router.post('/wallet/send', apiLimiter, requireApiKey, async (req, res) => {
         conn = await pool.getConnection();
         await conn.beginTransaction();
 
-        // 送金元の残高チェック
-        const fromRows = await conn.query("SELECT balance FROM mce_balances WHERE uuid = ?", [fromUuid]);
-        if (fromRows.length === 0) throw new Error("あなたのマイクラデータが見つかりません");
-        
-        const fromBalance = BigInt(fromRows[0].balance);
-        if (fromBalance < parsedAmount) throw new Error("残高が不足しています");
-
-        // 送金先チェック (プレイヤー名、または直接UUID指定でも通るようにする)
-        const toRows = await conn.query("SELECT uuid, player_name FROM mce_balances WHERE player_name = ? OR uuid = ?", [to_player, to_player]);
-        if (toRows.length === 0) throw new Error("送金先のプレイヤーが見つかりませんでした");
-        
-        const toUuid = toRows[0].uuid;
-        const toPlayerName = toRows[0].player_name;
+        // 送金先は、プレイヤー名または UUID。削除済みの法人口座には送れない
+        const { uuid: toUuid, player_name: toPlayerName } = await resolveRecipient(conn, to_player);
         if (fromUuid === toUuid) throw new Error("自分自身には送金できません");
 
         // 資金移動
-        await conn.query("UPDATE mce_balances SET balance = balance - ? WHERE uuid = ?", [parsedAmount, fromUuid]);
-        await conn.query("UPDATE mce_balances SET balance = balance + ? WHERE uuid = ?", [parsedAmount, toUuid]);
+        const accounts = await lockBalances(conn, [fromUuid, toUuid]);
+        if (!accounts.has(fromUuid)) throw new Error("あなたのマイクラデータが見つかりません");
+        await debit(conn, fromUuid, parsedAmount);
+        await credit(conn, toUuid, parsedAmount);
 
         // トランザクション履歴の挿入（item_id を 'BOT_TRANSFER' にして通常と区別可能に）
         await conn.query(
@@ -205,8 +199,9 @@ router.post('/wallet/send', apiLimiter, requireApiKey, async (req, res) => {
             tx: { from: fromUuid, to: toUuid, amount: parsedAmount.toString() }
         });
     } catch (err) {
-        if (conn) await conn.rollback();
-        res.status(400).json({ error: err.message });
+        if (conn) await conn.rollback().catch(() => {});
+        if (isUserFacing(err)) return res.status(400).json({ error: err.message });
+        sendServerError(res, err);
     } finally {
         if (conn) conn.release();
     }
@@ -241,7 +236,7 @@ const requireManagementSecret = (req, res, next) => {
 
 // キーの発行 (POST)
 router.post('/internal/keys/generate', apiLimiter, requireManagementSecret, async (req, res) => {
-    const { minecraft_uuid, key_name } = req.body;
+    const { minecraft_uuid, key_name } = req.body || {};
     if (!minecraft_uuid || !key_name) return res.status(400).json({ error: "minecraft_uuid と key_name が必要です" });
 
     const rawKey = 'mcp_' + crypto.randomBytes(24).toString('hex');

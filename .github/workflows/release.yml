@@ -1,0 +1,66 @@
+name: Release
+
+# v で始まるタグ(例: v2.1.0)を push すると、GitHub Release を下書きで作り、配布物を添付する。
+#   git tag v2.1.0 && git push origin v2.1.0
+# 内容を確かめてから、GitHub の画面で公開する。プラグインの jar の版は pom.xml の版から -SNAPSHOT を外したもの(タグ名とは別)。
+on:
+  push:
+    tags: [ "v*" ]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '25'
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: Web/web/frontend/package-lock.json
+
+      - name: Build plugins
+        run: |
+          set -euo pipefail
+          ROOT_DIR=$(pwd)
+          mapfile -t POMS < <(find . -name pom.xml -not -path '*/node_modules/*')
+          for pom in "${POMS[@]}"; do
+            cd "$ROOT_DIR/$(dirname "$pom")"
+            VERSION=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)
+            if [[ "$VERSION" == *-SNAPSHOT ]]; then
+              mvn -B versions:set -DnewVersion="${VERSION%-SNAPSHOT}" -DgenerateBackupPoms=false
+            fi
+          done
+          cd "$ROOT_DIR"
+          mvn -B clean package
+
+      - name: Build Liquid Glass frontend
+        working-directory: Web/web/frontend
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build
+
+      - name: Collect files
+        run: |
+          set -euo pipefail
+          mkdir release
+          find . -path '*/target/*.jar' -not -name 'original-*' -exec cp {} release/ \;
+          tar czf release/web-glass.tar.gz -C Web/web glass-dist
+          cp LICENSE release/
+          cd release && sha256sum *.jar web-glass.tar.gz > SHA256SUMS.txt && ls -l
+
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" release/* --draft --verify-tag --generate-notes --title "$GITHUB_REF_NAME"

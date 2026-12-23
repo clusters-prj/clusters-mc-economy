@@ -8,6 +8,13 @@
     <version>1.0.0-SNAPSHOT</version>
     <packaging>pom</packaging>
 
+    <licenses>
+        <license>
+            <name>AGPL-3.0-only</name>
+            <url>https://www.gnu.org/licenses/agpl-3.0.html</url>
+        </license>
+    </licenses>
+
     <modules>
         <module>プラグイン/MCEconomy</module>
         <module>プラグイン/MCSkinBridge</module>

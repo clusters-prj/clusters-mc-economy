@@ -171,6 +171,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const cfg = await res.json();
         if (cfg.currencyName) currencyEls.forEach((el) => { el.textContent = cfg.currencyName; });
         if (cfg.linkCommand) linkCmdEls.forEach((el) => { el.textContent = cfg.linkCommand; });
+        document.querySelectorAll('[data-source-link]').forEach((el) => { if (cfg.sourceUrl) el.href = cfg.sourceUrl; });
         if (link && cfg.communityUrl) {
             link.href = cfg.communityUrl;
             link.textContent = cfg.communityName || 'コミュニティサイト';

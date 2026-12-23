@@ -47,6 +47,8 @@ const SCHEMA = [
     { key: 'web.community_name', group: 'web', label: 'コミュニティサイトの名前', description: 'フッターのリンク表示名', type: 'string', default: 'コミュニティサイト', max: 40 },
     { key: 'web.discord_url', group: 'web', label: 'DiscordのURL', description: '空欄ならフッターにDiscordのリンクを出さない', type: 'url', default: '', allowEmpty: true },
     { key: 'web.community_url', group: 'web', label: 'コミュニティサイトのURL', description: '空欄ならフッターにリンクを出さない', type: 'url', default: '', allowEmpty: true },
+    { key: 'web.public_economy_api', group: 'web', label: '残高・取引を誰でも見られるようにする', description: 'オンにすると、全プレイヤーの残高・ランキング・取引履歴・店ごとの売上を、ログインしていない人でもAPI(/api-docs)で見られます。オフなら、自分の分は本人だけ、全体は管理者だけです', type: 'bool', default: 'false' },
+    { key: 'web.source_url', group: 'web', label: 'ソースコードのURL', description: 'フッターの「ソースコード」のリンク先。AGPL-3.0 により、改変して公開するときは、改変後のソースコードを利用者が入手できるURLに変えてください', type: 'url', default: 'https://github.com/clusters-prj/clusters-mc-economy' },
     { key: 'web.brand_mark', group: 'web', label: 'ロゴの囲み文字', description: '画面左上のロゴで、色の付いた枠に入る文字。サイト名(タブ・メールの件名)は「囲み文字+続きの文字」になります(例: MC+ペイ → MCペイ)', type: 'string', default: 'MC', max: 12 },
     { key: 'web.brand_text', group: 'web', label: 'ロゴの続きの文字', description: 'ロゴで、枠のあとに続く文字', type: 'string', default: 'ペイ', max: 20 },
     { key: 'web.favicon_url', group: 'web', label: 'タブのアイコン(画像のURL)', description: 'ブラウザのタブに出すアイコン画像のURL。空欄ならアイコンを出さない', type: 'url', default: '', allowEmpty: true },

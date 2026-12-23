@@ -16,8 +16,9 @@ const nodemailer = require('nodemailer');
 const rateLimit = require('express-rate-limit');
 const helmet = require("helmet");
 const multer = require('multer');
-const imageSize = require('image-size');
+const { imageSize } = require('image-size');
 const pool = require('./db'); // この中で process.env が正常に使える
+const { isUserFacing, MAX_TRANSFER, lockBalances, debit, credit, resolveRecipient } = require('./money');
 const settings = require('./settings'); // 共有DBの設定(mce_settings)
 const { JAVA_TABLES } = require('./java-schema'); // Minecraft側が作る共有テーブルの定義
 
@@ -122,16 +123,28 @@ if (!GTM_ID) {
 // ==========================================
 // 3. ミドルウェア設定 (セキュリティ・制限・CORS・セッション)
 // ==========================================
-// リバースプロキシ(Cloudflare Tunnel等)配下で動かす場合の設定
-app.set('trust proxy', 1);
+// リバースプロキシ(Cloudflare Tunnel等)の段数。既定は1段。
+// プロキシなしで直接公開するときは TRUST_PROXY=0 にする(そうしないと、X-Forwarded-For を偽ってログイン試行の制限を避けられる)。
+const TRUST_PROXY = process.env.TRUST_PROXY || '1';
+if (!/^\d+$/.test(TRUST_PROXY)) throw new Error('TRUST_PROXY は、手前にあるプロキシの段数(0 以上の整数)で指定してください');
+app.set('trust proxy', parseInt(TRUST_PROXY, 10));
+app.disable('x-powered-by');
 
 // 自動防御の設定
-// 自動防御の設定
-app.use(helmet({ 
-    contentSecurityPolicy: false,
+app.use(helmet({
+    // 画面が CDN・インラインのスクリプトを使うため、読み込み元は制限しない。害のない範囲(埋め込み・base・プラグイン)だけ絞る
+    contentSecurityPolicy: {
+        useDefaults: false,
+        directives: {
+            defaultSrc: helmet.contentSecurityPolicy.dangerouslyDisableDefaultSrc,
+            objectSrc: ["'none'"], baseUri: ["'self'"], frameAncestors: ["'self'"],
+        },
+    },
     crossOriginOpenerPolicy: false // ★ これを追加（GTMのデバッグ通信を許可）
 }));
 app.use(express.json());
+// 本文の無いリクエストでも req.body を読めるようにする(Express 5 では undefined になり、分割代入で落ちる)
+app.use((req, res, next) => { req.body ??= {}; next(); });
 
 // 外部連携API (旧 Web/api)。独自のCORS(全許可)を持つため、下のCORS設定・セッションより前にマウントする
 app.use('/api/v1', require('./ext-api'));
@@ -140,13 +153,25 @@ app.use('/api/v1', require('./ext-api'));
 // Liquid Glass 版(frontend/ をビルドした glass-dist/)
 // (ページの関門がログイン情報を見るので、ページを返す処理より前に置く)
 // セッションの設定
+const sessionStore = new FileStore({
+    path: path.join(__dirname, 'sessions'),
+    ttl: 60 * 60 * 24,
+    retries: 0,
+    logFn: () => {}
+});
+// あるユーザーのログイン状態を、全端末ぶん無効にする(パスワード再設定のあと)
+const destroyUserSessions = async (webUserId) => {
+    const { promisify } = require('util');
+    const files = await promisify(sessionStore.list.bind(sessionStore))();
+    for (const file of files) {
+        if (!file.endsWith('.json')) continue;
+        const sid = file.slice(0, -'.json'.length);
+        const data = await promisify(sessionStore.get.bind(sessionStore))(sid).catch(() => null); // 期限切れ・削除済み
+        if (data && data.webUserId === webUserId) await promisify(sessionStore.destroy.bind(sessionStore))(sid);
+    }
+};
 app.use(session({
-    store: new FileStore({
-        path: path.join(__dirname, 'sessions'),
-        ttl: 60 * 60 * 24,
-        retries: 0,
-        logFn: () => {}
-    }),
+    store: sessionStore,
     secret: process.env.SESSION_SECRET,
     resave: false,
     saveUninitialized: false,
@@ -222,6 +247,7 @@ app.get('/api/site-config', (req, res) => {
         communityUrl: /^https?:\/\//i.test(url) ? url : '',
         communityName: settings.get('web.community_name'),
         discordUrl: /^https?:\/\//i.test(settings.get('web.discord_url')) ? settings.get('web.discord_url') : '',
+        sourceUrl: settings.get('web.source_url'), // AGPL: 利用者がソースコードを入手できるリンク
         currencyName: settings.get('currency.name'),
         linkCommand: settings.get('account_link.link_command'),
         brandMark: brand().mark,
@@ -293,6 +319,15 @@ const parseAmount = (value) => {
 const sendServerError = (res, err) => {
     console.error("[Server Error]", err);
     return res.status(500).json({ error: "サーバー内部でエラーが発生しました。時間をおいて再度お試しください。" });
+};
+
+// 業務処理(送金・購入・連携など)の失敗を返すヘルパー。利用者向けに throw したメッセージだけを見せ、
+// DB のエラーや実装の誤りは詳細を隠す。同時実行でぶつかっただけのときは、やり直しを案内する。
+const RETRYABLE_DB_ERRNO = new Set([1020, 1205, 1213]); // 読み取り後に更新された / ロック待ちの時間切れ / デッドロック
+const sendActionError = (res, err) => {
+    if (isUserFacing(err)) return res.status(400).json({ error: err.message });
+    if (RETRYABLE_DB_ERRNO.has(err && err.errno)) return res.status(409).json({ error: "処理が混み合っています。もう一度お試しください。" });
+    return sendServerError(res, err);
 };
 
 // 購入証明書: 日本時間のYYYY-MM-DDを返す（サーバーのタイムゾーン設定に依存しないようIntlで明示指定）
@@ -969,7 +1004,9 @@ app.get('/marketplace-verify', (req, res) => {
 // アカウント仮登録 ＆ 認証メール送信
 app.post('/api/auth/register', registerLimiter, async (req, res) => {
     const { email, password } = req.body;
-    if (!email || !password) return res.status(400).json({ error: "メアドとパスワードを入力してください" });
+    if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) return res.status(400).json({ error: "メアドとパスワードを入力してください" });
+    if (!/^[^@\s]+@[^@\s]+$/.test(email) || email.length > 255) return res.status(400).json({ error: "メールアドレスの形式が正しくありません" });
+    if (password.length < 8) return res.status(400).json({ error: "パスワードは8文字以上で入力してください" });
 
     let conn;
     try {
@@ -1046,7 +1083,7 @@ app.get('/api/auth/verify', verifyLimiter, async (req, res) => {
         await conn.commit();
         res.redirect('/login?verified=true');
     } catch (err) {
-        if (conn) await conn.rollback();
+        if (conn) await conn.rollback().catch(() => {});
         console.error("[Verify Debug] 認証処理中にエラーが発生しロールバックしました:", err);
         redirectWithError(err.code || "VERIFY_FAILED");
     } finally {
@@ -1057,6 +1094,7 @@ app.get('/api/auth/verify', verifyLimiter, async (req, res) => {
 // ログイン
 app.post('/api/auth/login', loginLimiter, async (req, res) => {
     const { email, password } = req.body;
+    if (typeof email !== 'string' || typeof password !== 'string') return res.status(400).json({ error: "メアドとパスワードを入力してください" });
     let conn;
     try {
         conn = await pool.getConnection();
@@ -1067,6 +1105,8 @@ app.post('/api/auth/login', loginLimiter, async (req, res) => {
         const match = await bcrypt.compare(password, rows[0].password_hash);
         if (!match) return res.status(401).json({ error: "メアドまたはパスワードが間違っています" });
 
+        // セッション固定攻撃を避けるため、ログイン時はセッションを作り直す(oauth.js と同じ)
+        await new Promise((resolve, reject) => req.session.regenerate((err) => (err ? reject(err) : resolve())));
         req.session.webUserId = rows[0].id;
         res.json({ success: true, message: "ログインしました" });
     } catch (err) {
@@ -1088,7 +1128,7 @@ app.post('/api/auth/logout', (req, res) => {
 // パスワードリセット申請
 app.post('/api/auth/forgot-password', forgotPasswordLimiter, async (req, res) => {
     const { email } = req.body;
-    if (!email) return res.status(400).json({ error: "メールアドレスを入力してください" });
+    if (typeof email !== 'string' || !email) return res.status(400).json({ error: "メールアドレスを入力してください" });
 
     let conn;
     try {
@@ -1133,7 +1173,7 @@ app.post('/api/auth/forgot-password', forgotPasswordLimiter, async (req, res) =>
 // パスワードリセット実行
 app.post('/api/auth/reset-password', resetPasswordLimiter, async (req, res) => {
     const { token, password } = req.body;
-    if (!token || !password) return res.status(400).json({ error: "トークンと新しいパスワードを入力してください" });
+    if (typeof token !== 'string' || typeof password !== 'string' || !token || !password) return res.status(400).json({ error: "トークンと新しいパスワードを入力してください" });
     if (password.length < 8) return res.status(400).json({ error: "パスワードは8文字以上で入力してください" });
 
     let conn;
@@ -1151,12 +1191,16 @@ app.post('/api/auth/reset-password', resetPasswordLimiter, async (req, res) => {
         await conn.query("UPDATE web_users SET password_hash = ? WHERE email = ?", [passwordHash, email]);
         await conn.query("DELETE FROM password_resets WHERE email = ?", [email]);
 
+        const users = await conn.query("SELECT id FROM web_users WHERE email = ?", [email]);
+
         await conn.commit();
+        // 乗っ取りに気づいて再設定した場合に備え、ログイン済みの端末をすべてログアウトさせる
+        if (users.length > 0) await destroyUserSessions(users[0].id).catch((e) => console.error('[Reset] 既存セッションの破棄に失敗しました:', e));
         console.log(`[Reset Debug] パスワード再設定完了: ${email}`);
         res.json({ success: true, message: "パスワードを再設定しました。新しいパスワードでログインしてください。" });
     } catch (err) {
-        if (conn) await conn.rollback();
-        res.status(400).json({ error: err.message });
+        if (conn) await conn.rollback().catch(() => {});
+        sendActionError(res, err);
     } finally {
         if (conn) conn.release();
     }
@@ -1191,7 +1235,7 @@ app.post('/api/admin/test-link', requireAuth, requireAdmin, linkLimiter, async (
         await conn.commit();
         res.json({ success: true, code, uuid, player_name: playerName, type: bedrock ? 'Bedrock' : 'Java', balance: initial.toString(), expires_in_minutes: 10 });
     } catch (err) {
-        if (conn) await conn.rollback();
+        if (conn) await conn.rollback().catch(() => {});
         sendServerError(res, err);
     } finally {
         if (conn) conn.release();
@@ -1204,14 +1248,14 @@ require('./oauth').register(app, { pool, appBaseUrl: APP_BASE_URL, limiter: oaut
 // マイクラアカウント連携
 app.post('/api/auth/link', requireAuth, linkLimiter, async (req, res) => {
     const { code } = req.body;
-    if (!code || code.length !== 6) return res.status(400).json({ error: "6桁のコードを入力してください" });
+    if (typeof code !== 'string' || code.length !== 6) return res.status(400).json({ error: "6桁のコードを入力してください" });
 
     let conn;
     try {
         conn = await pool.getConnection();
         await conn.beginTransaction();
 
-        const rows = await conn.query("SELECT minecraft_uuid FROM link_codes WHERE code = ? AND expires_at > NOW()", [code]);
+        const rows = await conn.query("SELECT minecraft_uuid FROM link_codes WHERE code = ? AND expires_at > NOW() FOR UPDATE", [code]);
         if (rows.length === 0) throw new Error("コードが無効か、有効期限が切れています");
         
         const minecraftUuid = rows[0].minecraft_uuid;
@@ -1246,8 +1290,8 @@ app.post('/api/auth/link', requireAuth, linkLimiter, async (req, res) => {
         await conn.commit();
         res.json({ success: true, message: `${accountType === 'JAVA' ? 'Java版' : '統合版'}アカウントの連携が完了しました！` });
     } catch (err) {
-        if (conn) await conn.rollback();
-        res.status(400).json({ error: err.message });
+        if (conn) await conn.rollback().catch(() => {});
+        sendActionError(res, err);
     } finally {
         if (conn) conn.release();
     }
@@ -1367,8 +1411,8 @@ app.post('/api/corporate-accounts', requireAuth, async (req, res) => {
         await conn.commit();
         res.json({ success: true, account: { uuid, player_name: name, pay_name: internalName, balance: 0, type: 'Corporate' } });
     } catch (err) {
-        if (conn) await conn.rollback();
-        res.status(400).json({ error: err.message });
+        if (conn) await conn.rollback().catch(() => {});
+        sendActionError(res, err);
     } finally {
         if (conn) conn.release();
     }
@@ -1410,7 +1454,7 @@ app.post('/api/corporate-accounts/:uuid/api-keys', requireAuth, async (req, res)
             note: "このキーは一度しか表示されません。安全に記録してください。"
         });
     } catch (err) {
-        res.status(400).json({ error: err.message });
+        sendActionError(res, err);
     } finally {
         if (conn) conn.release();
     }
@@ -1429,7 +1473,7 @@ app.get('/api/corporate-accounts/:uuid/api-keys', requireAuth, async (req, res) 
         );
         res.json(rows);
     } catch (err) {
-        res.status(400).json({ error: err.message });
+        sendActionError(res, err);
     } finally {
         if (conn) conn.release();
     }
@@ -1448,7 +1492,7 @@ app.delete('/api/corporate-accounts/:uuid/api-keys/:keyId', requireAuth, async (
         );
         res.json({ success: true, message: "APIキーを失効しました" });
     } catch (err) {
-        res.status(400).json({ error: err.message });
+        sendActionError(res, err);
     } finally {
         if (conn) conn.release();
     }
@@ -1486,8 +1530,8 @@ app.delete('/api/corporate-accounts/:uuid', requireAuth, async (req, res) => {
         await conn.commit();
         res.json({ success: true, message: "法人口座を削除しました" });
     } catch (err) {
-        if (conn) await conn.rollback();
-        res.status(400).json({ error: err.message });
+        if (conn) await conn.rollback().catch(() => {});
+        sendActionError(res, err);
     } finally {
         if (conn) conn.release();
     }
@@ -1501,6 +1545,7 @@ app.post('/api/wallet/send', requireAuth, async (req, res) => {
     if (!to_player || parsedAmount === null || parsedAmount <= 0n) {
         return res.status(400).json({ error: "送金先、または金額が正しくありません" });
     }
+    if (parsedAmount > MAX_TRANSFER) return res.status(400).json({ error: `1回に送れるのは ${MAX_TRANSFER} までです` });
 
     let conn;
     try {
@@ -1517,27 +1562,13 @@ app.post('/api/wallet/send', requireAuth, async (req, res) => {
             throw new Error("指定された送金元アカウントはあなたに連携されていません");
         }
 
-        const fromRows = await conn.query("SELECT balance FROM mce_balances WHERE uuid = ?", [fromUuid]);
-        if (fromRows.length === 0) throw new Error("あなたのマイクラデータが見つかりません");
-        
-        const fromBalance = BigInt(fromRows[0].balance);
-        if (fromBalance < parsedAmount) throw new Error("残高が不足しています");
-
-        // 削除済み（deleted_at 有り）の法人口座は所有者が誰もいない状態になるため、
-        // 名前・UUIDのどちらで指定されても送金先として解決させない。
-        const toRows = await conn.query(`
-            SELECT b.uuid
-            FROM mce_balances b
-            LEFT JOIN corporate_accounts c ON c.minecraft_uuid = b.uuid
-            WHERE (b.player_name = ? OR b.uuid = ?) AND (c.minecraft_uuid IS NULL OR c.deleted_at IS NULL)
-        `, [to_player, to_player]);
-        if (toRows.length === 0) throw new Error("送金先のプレイヤーが見つかりませんでした");
-        
-        const toUuid = toRows[0].uuid;
+        const { uuid: toUuid } = await resolveRecipient(conn, to_player);
         if (fromUuid === toUuid) throw new Error("自分自身には送金できません");
 
-        await conn.query("UPDATE mce_balances SET balance = balance - ? WHERE uuid = ?", [parsedAmount, fromUuid]);
-        await conn.query("UPDATE mce_balances SET balance = balance + ? WHERE uuid = ?", [parsedAmount, toUuid]);
+        const accounts = await lockBalances(conn, [fromUuid, toUuid]);
+        if (!accounts.has(fromUuid)) throw new Error("あなたのマイクラデータが見つかりません");
+        await debit(conn, fromUuid, parsedAmount);
+        await credit(conn, toUuid, parsedAmount);
 
         await conn.query(
             "INSERT INTO mce_transactions (buyer_uuid, owner_uuid, price_total, server_id, item_id, net_profit, timestamp) VALUES (?, ?, ?, 'WEB', 'WEB_PAYPAY', ?, NOW())",
@@ -1546,18 +1577,17 @@ app.post('/api/wallet/send', requireAuth, async (req, res) => {
 
         // 政府への送金は国庫の収入。台帳に残す(残さないと、政府画面の収支に出ない)
         if (toUuid === GOV_UUID) {
-            const nameRows = await conn.query("SELECT player_name FROM mce_balances WHERE uuid = ?", [fromUuid]);
             await conn.query(
                 "INSERT INTO mce_government_ledger (timestamp, type, amount, description) VALUES (NOW(), 'TRANSFER_IN', ?, ?)",
-                [parsedAmount, `送金 from ${nameRows.length ? nameRows[0].player_name : fromUuid} (Web)`]
+                [parsedAmount, `送金 from ${accounts.get(fromUuid).player_name} (Web)`]
             );
         }
 
         await conn.commit();
         res.json({ success: true, message: `${to_player} さんに ${amount} 円送金しました` });
     } catch (err) {
-        if (conn) await conn.rollback();
-        res.status(400).json({ error: err.message });
+        if (conn) await conn.rollback().catch(() => {});
+        sendActionError(res, err);
     } finally {
         if (conn) conn.release();
     }
@@ -1566,7 +1596,27 @@ app.post('/api/wallet/send', requireAuth, async (req, res) => {
 // ==========================================
 // 8. APIルート: 経済データ・ショップ・履歴等
 // ==========================================
-app.get('/api/economy/balance/:uuid', async (req, res) => {
+// 残高・取引・売上の読み取りAPI。既定では公開せず、管理画面の設定 web.public_economy_api をオンにしたときだけ、ログインなしで誰でも見られる。
+// オフの間は、自分の口座の分は本人が、すべての分は管理者が見られる。
+const requireEconomyRead = async (req, res, next) => {
+    if (settings.get('web.public_economy_api') === 'true') return next();
+    if (!req.session.webUserId) return res.status(401).json({ error: "このデータは公開されていません。ログインしてください" });
+    let conn;
+    try {
+        if (req.params.uuid) {
+            conn = await pool.getConnection();
+            const owned = await getOwnedUuids(conn, req.session.webUserId);
+            if (owned.includes(req.params.uuid)) return next();
+        }
+        if (await isAdminSession(req)) return next();
+        res.status(403).json({ error: "このデータは公開されていません" });
+    } catch (err) {
+        sendServerError(res, err);
+    } finally {
+        if (conn) conn.release();
+    }
+};
+app.get('/api/economy/balance/:uuid', requireEconomyRead, async (req, res) => {
     let conn;
     try {
         conn = await pool.getConnection();
@@ -1580,7 +1630,7 @@ app.get('/api/economy/balance/:uuid', async (req, res) => {
     }
 });
 
-app.get('/api/economy/ranking', async (req, res) => {
+app.get('/api/economy/ranking', requireEconomyRead, async (req, res) => {
     let conn;
     try {
         conn = await pool.getConnection();
@@ -1639,7 +1689,7 @@ app.get('/api/shops/owner/:uuid', async (req, res) => {
     }
 });
 
-app.get('/api/transactions', async (req, res) => {
+app.get('/api/transactions', requireEconomyRead, async (req, res) => {
     let conn;
     try {
         conn = await pool.getConnection();
@@ -1652,7 +1702,7 @@ app.get('/api/transactions', async (req, res) => {
     }
 });
 
-app.get('/api/transactions/player/:uuid', async (req, res) => {
+app.get('/api/transactions/player/:uuid', requireEconomyRead, async (req, res) => {
     let conn;
     try {
         conn = await pool.getConnection();
@@ -1782,7 +1832,7 @@ app.get('/api/wallet/history', requireAuth, async (req, res) => {
     }
 });
 
-app.get('/api/analytics/shop/:uuid', async (req, res) => {
+app.get('/api/analytics/shop/:uuid', requireEconomyRead, async (req, res) => {
     let conn;
     try {
         conn = await pool.getConnection();
@@ -1929,8 +1979,8 @@ app.post('/api/admin/arena/events', requireAuth, requireAdmin, async (req, res) 
         await conn.commit();
         res.json({ success: true, event_id: Number(eventId) });
     } catch (err) {
-        if (conn) await conn.rollback();
-        res.status(400).json({ error: err.message });
+        if (conn) await conn.rollback().catch(() => {});
+        sendActionError(res, err);
     } finally {
         if (conn) conn.release();
     }
@@ -1965,7 +2015,8 @@ app.post('/api/admin/arena/events/:id/cancel', requireAuth, requireAdmin, async 
         conn = await pool.getConnection();
         await conn.beginTransaction();
 
-        const eventRows = await conn.query("SELECT * FROM mce_arena_events WHERE id = ? AND status = 'ACTIVE'", [req.params.id]);
+        // 行ロック: 同時に2回押されても、払い戻しは1回だけ
+        const eventRows = await conn.query("SELECT * FROM mce_arena_events WHERE id = ? AND status = 'ACTIVE' FOR UPDATE", [req.params.id]);
         if (eventRows.length === 0) throw new Error("キャンセル可能なアクティブイベントが見つかりません");
 
         const bets = await conn.query("SELECT * FROM mce_arena_bets WHERE event_id = ? AND status = 'PLACED'", [req.params.id]);
@@ -1978,8 +2029,8 @@ app.post('/api/admin/arena/events/:id/cancel', requireAuth, requireAdmin, async 
         await conn.commit();
         res.json({ success: true, message: "イベントをキャンセルし、ベットを全額払い戻しました" });
     } catch (err) {
-        if (conn) await conn.rollback();
-        res.status(400).json({ error: err.message });
+        if (conn) await conn.rollback().catch(() => {});
+        sendActionError(res, err);
     } finally {
         if (conn) conn.release();
     }
@@ -2036,7 +2087,8 @@ app.post('/api/arena/events/:id/bet', requireAuth, async (req, res) => {
         if (links.length === 0) throw new Error("マイクラアカウントが連携されていません");
         const bettorUuid = links[0].minecraft_uuid;
 
-        const eventRows = await conn.query("SELECT * FROM mce_arena_events WHERE id = ? AND status = 'ACTIVE'", [req.params.id]);
+        // 行ロック: 決着・キャンセルと同時に賭けられて、払い戻しも配当もされないベットが残るのを防ぐ
+        const eventRows = await conn.query("SELECT * FROM mce_arena_events WHERE id = ? AND status = 'ACTIVE' FOR UPDATE", [req.params.id]);
         if (eventRows.length === 0) throw new Error("受付中のイベントではありません");
 
         const participantRows = await conn.query(
@@ -2045,11 +2097,7 @@ app.post('/api/arena/events/:id/bet', requireAuth, async (req, res) => {
         );
         if (participantRows.length === 0) throw new Error("予想したプレイヤーはこの対戦の参加者ではありません");
 
-        const balanceRows = await conn.query("SELECT balance FROM mce_balances WHERE uuid = ?", [bettorUuid]);
-        if (balanceRows.length === 0) throw new Error("あなたのマイクラデータが見つかりません");
-        if (BigInt(balanceRows[0].balance) < parsedAmount) throw new Error("残高が不足しています");
-
-        await conn.query("UPDATE mce_balances SET balance = balance - ? WHERE uuid = ?", [parsedAmount, bettorUuid]);
+        await debit(conn, bettorUuid, parsedAmount);
         await conn.query(
             "INSERT INTO mce_arena_bets (event_id, bettor_uuid, predicted_uuid, amount) VALUES (?, ?, ?, ?)",
             [req.params.id, bettorUuid, predicted_uuid, parsedAmount]
@@ -2058,8 +2106,8 @@ app.post('/api/arena/events/:id/bet', requireAuth, async (req, res) => {
         await conn.commit();
         res.json({ success: true, message: `${amount} 円を賭けました` });
     } catch (err) {
-        if (conn) await conn.rollback();
-        res.status(400).json({ error: err.message });
+        if (conn) await conn.rollback().catch(() => {});
+        sendActionError(res, err);
     } finally {
         if (conn) conn.release();
     }
@@ -2563,9 +2611,9 @@ app.post('/api/marketplace/listings', requireAuth, async (req, res) => {
         await conn.commit();
         res.json({ success: true, listing_id: Number(insertResult.insertId) });
     } catch (err) {
-        if (conn) await conn.rollback();
+        if (conn) await conn.rollback().catch(() => {});
         cleanupMarketplaceFiles(req);
-        res.status(400).json({ error: err.message });
+        sendActionError(res, err);
     } finally {
         if (conn) conn.release();
     }
@@ -2645,15 +2693,14 @@ app.post('/api/marketplace/listings/:id/purchase', requireAuth, async (req, res)
         const taxAmount = calculateMarketplaceTax(price);
         const sellerAmount = price - taxAmount;
 
-        const buyerRows = await conn.query("SELECT balance, player_name FROM mce_balances WHERE uuid = ?", [buyerUuid]);
-        if (buyerRows.length === 0) throw new Error("あなたのマイクラデータが見つかりません");
-        if (BigInt(buyerRows[0].balance) < price) throw new Error("残高が不足しています");
-        const buyerName = buyerRows[0].player_name;
+        const accounts = await lockBalances(conn, [buyerUuid, listing.seller_uuid, GOV_UUID]);
+        if (!accounts.has(buyerUuid)) throw new Error("あなたのマイクラデータが見つかりません");
+        const buyerName = accounts.get(buyerUuid).player_name;
 
-        await conn.query("UPDATE mce_balances SET balance = balance - ? WHERE uuid = ?", [price, buyerUuid]);
-        await conn.query("UPDATE mce_balances SET balance = balance + ? WHERE uuid = ?", [sellerAmount, listing.seller_uuid]);
+        await debit(conn, buyerUuid, price);
+        if (sellerAmount > 0n) await credit(conn, listing.seller_uuid, sellerAmount);
         if (taxAmount > 0n) {
-            await conn.query("UPDATE mce_balances SET balance = balance + ? WHERE uuid = ?", [taxAmount, GOV_UUID]);
+            await credit(conn, GOV_UUID, taxAmount);
             await conn.query(
                 "INSERT INTO mce_government_ledger (timestamp, type, amount, description) VALUES (NOW(), 'TAX_IN', ?, ?)",
                 [taxAmount, `${listing.title} (MKT_${listing.id}) from ${buyerName}`]
@@ -2694,8 +2741,8 @@ app.post('/api/marketplace/listings/:id/purchase', requireAuth, async (req, res)
             seller_amount: sellerAmount.toString()
         });
     } catch (err) {
-        if (conn) await conn.rollback();
-        res.status(400).json({ error: err.message });
+        if (conn) await conn.rollback().catch(() => {});
+        sendActionError(res, err);
     } finally {
         if (conn) conn.release();
     }
@@ -2782,8 +2829,8 @@ app.post('/api/pets/purchase', requireAuth, async (req, res) => {
             message: `「${catalog.display_name}」を購入しました。ゲーム内で /cmob claim を実行して受け取ってください`
         });
     } catch (err) {
-        if (conn) await conn.rollback();
-        res.status(400).json({ error: err.message });
+        if (conn) await conn.rollback().catch(() => {});
+        sendActionError(res, err);
     } finally {
         if (conn) conn.release();
     }
@@ -2835,8 +2882,8 @@ app.post('/api/marketplace/nfts/:nftId/use', requireAuth, async (req, res) => {
         await conn.commit();
         res.json({ success: true });
     } catch (err) {
-        if (conn) await conn.rollback();
-        res.status(400).json({ error: err.message });
+        if (conn) await conn.rollback().catch(() => {});
+        sendActionError(res, err);
     } finally {
         if (conn) conn.release();
     }
@@ -2876,8 +2923,8 @@ app.post('/api/marketplace/nfts/:nftId/unuse', requireAuth, async (req, res) => 
         await conn.commit();
         res.json({ success: true });
     } catch (err) {
-        if (conn) await conn.rollback();
-        res.status(400).json({ error: err.message });
+        if (conn) await conn.rollback().catch(() => {});
+        sendActionError(res, err);
     } finally {
         if (conn) conn.release();
     }
@@ -3012,15 +3059,43 @@ app.get('/api/marketplace/certificate/verify', certVerifyLimiter, async (req, re
 // ==========================================
 // 12. サーバー起動処理
 // ==========================================
-app.listen(PORT, async () => {
-    try {
-        await require('./env-check').checkDatabase(); // 接続できなければ、原因と対処を案内して終了する
-        await initDatabase();
-        await settings.init();
-        await backfillLegacySkinListings();
-        console.log(`Clusters MC Economy Full-Featured API Server running on port ${PORT}`);
-    } catch (err) {
-        console.error('[起動エラー] 初期化に失敗しました:', err && err.message ? err.message : err);
-        process.exit(1);
-    }
+// どのルートでも処理されなかったエラー。スタックトレースを画面に出さない(NODE_ENV に関係なく)
+app.use((err, req, res, next) => {
+    if (res.headersSent) return next(err);
+    const status = err.status || err.statusCode;
+    if (status >= 400 && status < 500) return res.status(status).json({ error: "リクエストの形式が正しくありません" });
+    sendServerError(res, err);
+});
+
+const start = async () => {
+    await require('./env-check').checkDatabase(); // 接続できなければ、原因と対処を案内して終了する
+    await initDatabase();
+    await settings.init();
+    // テーブルと設定がそろってから受け付ける(起動の途中のリクエストが、エラーや既定値で処理されないように)
+    const server = await new Promise((resolve, reject) => {
+        const s = app.listen(PORT, (err) => (err ? reject(err) : resolve(s)));
+    });
+    console.log(`Clusters MC Economy Full-Featured API Server running on port ${PORT}`);
+
+    // 停止の指示(docker compose down / pm2 / Ctrl+C)では、処理中のリクエストを終えてから終了する
+    let stopping = false;
+    const shutdown = (signal) => {
+        if (stopping) return;
+        stopping = true;
+        console.log(`[終了] ${signal} を受け取りました。処理中のリクエストを待って終了します`);
+        setTimeout(() => process.exit(1), 8000).unref();
+        server.close(async () => {
+            await pool.end().catch(() => {});
+            process.exit(0);
+        });
+        server.closeIdleConnections();
+    };
+    process.on('SIGTERM', shutdown);
+    process.on('SIGINT', shutdown);
+
+    await backfillLegacySkinListings(); // 外部サービスを待つので、受け付けを始めてから行う
+};
+start().catch((err) => {
+    console.error('[起動エラー] 初期化に失敗しました:', err && err.message ? err.message : err);
+    process.exit(1);
 });

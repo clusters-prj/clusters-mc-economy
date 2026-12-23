@@ -21,6 +21,7 @@
 | `ADMIN_EMAILS` | - | 管理者のメールアドレス（カンマ区切り）。管理系 API の `requireAdmin` はこれで判定 |
 | `MINESKIN_API_KEY` | - | スキン署名（mineskin.org）。無くても動くがレート制限が厳しい |
 | `GTM_ID` | - | Google Tag Manager |
+| `TRUST_PROXY` | - | 手前のリバースプロキシの段数（既定 1）。レート制限が接続元を見分けるために使う |
 | DB 接続情報 | 必須 | `dotenv` で読む |
 
 税率・通貨単位・コミュニティリンク等の運用設定は環境変数ではなく共有DBの `mce_settings`（[§1.9](#19-設定管理画面と共有設定)）。
@@ -28,11 +29,12 @@
 未設定だと起動時に落ちるのは `SESSION_SECRET` / `APP_BASE_URL` / `SMTP_HOST`。
 
 ### 1.2 共通仕様
-- セッション: ファイルストア（`sessions/`）、TTL 24 時間、Cookie は `secure` / `httpOnly` / `sameSite=lax`。HTTPS 前提でリバースプロキシ（Cloudflare Tunnel 等）配下を想定（`trust proxy = 1`）。
+- セッション: ファイルストア（`sessions/`）、TTL 24 時間、Cookie は `secure` / `httpOnly` / `sameSite=lax`。HTTPS 前提でリバースプロキシ（Cloudflare Tunnel 等）配下を想定（プロキシの段数は環境変数 `TRUST_PROXY`。既定 1。直接公開なら 0）。パスワードを再設定すると、その人のセッションをすべて破棄する。
 - 認可: 要ログインは `requireAuth`、管理は `requireAdmin`（`ADMIN_EMAILS`）。
 - レート制限: ログイン 15 分 5 回 / 登録 1 時間 3 回 / パスワード再設定申請 1 時間 3 回 / 再設定実行 30 分 5 回 / 連携 10 分 10 回 / メール認証 10 分 20 回 / 建築集計 10 分 20 回 / 購入証明書検証 10 分 30 回。
-- 金額は `BigInt`（`parseAmount` は `^-?\d+$` のみ受理）。想定外のエラーは `sendServerError` で汎用メッセージに丸め、DB 情報を漏らさない（業務エラーの `throw new Error` は 400 でメッセージをそのまま返す）。
-- 複数残高を動かす処理はトランザクション（`beginTransaction` / `commit` / `rollback`）。
+- 金額は `BigInt`（`parseAmount` は `^-?\d+$` のみ受理）。想定外のエラーは `sendServerError` で汎用メッセージに丸め、DB 情報を漏らさない（業務エラーの `throw new Error` は 400 でメッセージをそのまま返す。DB エラーは返さず、デッドロックなどは 409 でやり直しを案内する。`sendActionError`）。
+- 複数残高を動かす処理はトランザクション（`beginTransaction` / `commit` / `rollback`）。残高の行のロック・引き落とし・加算・送金先の解決は `money.js` を使う。残高を SELECT で確かめてから引き落とすだけの処理は、同時実行で残高がマイナスになるので書かない。
+- 1 回の取引額の上限は 2,147,483,647（`mce_transactions.price_total` が INT のため）。
 - 操作可能な口座 = 連携済みの Minecraft アカウント + 自分が作った（削除されていない）法人口座（`getOwnedUuids`）。
 
 ### 1.3 画面
@@ -78,14 +80,16 @@
 
 | API | 認可 | 内容 |
 |---|---|---|
-| `GET /api/economy/balance/:uuid` | 公開 | 残高 |
-| `GET /api/economy/ranking` | 公開 | 長者番付 |
+| `GET /api/economy/balance/:uuid` | 公開設定がオンなら誰でも（既定は本人・管理者） | 残高 |
+| `GET /api/economy/ranking` | 公開設定がオンなら誰でも（既定は管理者） | 長者番付 |
 | `GET /api/shops`, `/api/shops/owner/:uuid` | 公開 | ショップ一覧 |
-| `GET /api/transactions`, `/api/transactions/player/:uuid` | 公開 | 取引履歴 |
+| `GET /api/transactions`, `/api/transactions/player/:uuid` | 公開設定がオンなら誰でも（既定は本人・管理者。全件の一覧は管理者のみ） | 取引履歴 |
 | `GET /api/wallet/history` | 要ログイン | 自分の取引履歴 |
-| `GET /api/analytics/shop/:uuid` | 公開 | 店別の売上分析 |
+| `GET /api/analytics/shop/:uuid` | 公開設定がオンなら誰でも（既定は本人・管理者） | 店別の売上分析 |
 | `GET /api/admin/economy/summary` | 管理者 | 通貨総量・国庫・税収の概況 |
 | `GET /api/admin/government/ledger` | 管理者 | 政府台帳 |
+
+「公開設定」は、共有設定 `web.public_economy_api`（既定オフ）。オフの間は、未ログインなら 401、他人のデータなら 403 を返す（`requireEconomyRead`）。
 
 アリーナ API は [アリーナ.md](アリーナ.md)、建築集計 API は [建築ポイント.md](建築ポイント.md) を参照。
 
@@ -126,7 +130,7 @@ CustomMobs プラグイン（別リポジトリ）が所有する `cm_pet_catalo
 
 - 設定の定義（キー・型・既定値・説明）は `Web/web/settings.js` の `SCHEMA` が唯一の一覧。起動時に未登録のキーだけ既定値を投入する。
 - キーは MCEconomy の `config.yml` と同じドット記法（例: `economy.tax_rate`）。MCEconomy は `SettingsSync` が 30 秒ごと（`/mce reload` 時も）に `mce_settings` を読み、**`config.yml` の同名の値を上書き**する。型は `config.yml` 側の値に合わせる。
-- Web 専用のキーは `web.*`（コミュニティサイトの名前・URL、`web.glass_ui`）。Java は無視する。
+- Web 専用のキーは `web.*`（コミュニティサイトの名前・URL、フッターに出すソースコードの URL `web.source_url`、`web.glass_ui`）。Java は無視する。
 - `web.glass_ui`（既定オフ）: Liquid Glass 版フロント（`Web/web/frontend` をビルドした `glass-dist/`）でサイト全体を切り替える。オンで `/` と `server.js` の `GLASS_PAGES` の各URLが、転送せずにガラス版（SPA）を返す。どのURLでも `?classic=1` で従来表示（Cookie で1日保持、`?classic=0` で解除）。オフの間 `/glass/` は管理者だけが開ける。`glass-dist/` が無いサーバーではオンでも従来表示のまま。設計図プレビューと API 仕様書は従来ページのまま。詳細は `Web/web/frontend/README.md`。
 - 対象外（各自の `.env` / `config.yml` のまま）: DB 接続情報、SMTP、`SESSION_SECRET`、`ADMIN_EMAILS`、`API_MANAGEMENT_SECRET`、`server.id`、ログ設定など、秘密またはサーバーごとに異なるもの。
 - API: `GET /api/admin/settings`（定義＋現在値）、`PUT /api/admin/settings`（`{values: {key: value}}`。1 件でも不正なら全体を保存しない）。値は型・範囲を検証する。
@@ -194,7 +198,7 @@ CustomMobs プラグイン（別リポジトリ）が所有する `cm_pet_catalo
 
 | 区分 | API | 認証 |
 |---|---|---|
-| 公開 | `GET /api/economy/balance/:uuid`、`/api/economy/ranking`、`/api/shops`、`/api/shops/owner/:uuid`、`/api/transactions`、`/api/transactions/player/:uuid`、`/api/analytics/shop/:uuid`（mce-web 本体のルート。仕様書は `/api-docs`） | なし |
+| 公開（ショップ以外は `web.public_economy_api` がオンのときだけ） | `GET /api/economy/balance/:uuid`、`/api/economy/ranking`、`/api/shops`、`/api/shops/owner/:uuid`、`/api/transactions`、`/api/transactions/player/:uuid`、`/api/analytics/shop/:uuid`（mce-web 本体のルート。仕様書は `/api-docs`） | なし |
 | キー認証 | `GET /api/v1/wallet/me`（残高） | API キー |
 | キー認証 | `GET /api/v1/wallet/transactions`（直近 50 件） | API キー |
 | キー認証 | `GET /api/v1/wallet/analytics`（日別売上 30 日） | API キー |
@@ -207,6 +211,5 @@ CustomMobs プラグイン（別リポジトリ）が所有する `cm_pet_catalo
 ## 3. 既知の差異・注意点
 
 - 統合前の mce-api は `/api/admin/economy/summary` と `/api/admin/government/ledger` を認証なしで公開していたが、統合後は mce-web 本体の管理者認証つきルートだけになった（外部から匿名で見たい場合は別途公開ルートを作る）。
-- `/api/v1/wallet/send` は、mce-web の `/api/wallet/send` と違って**削除済み法人口座を送金先から除外しない**。
 - API キーの送金先は名前・UUID 指定のみで、自分宛て以外の制限は無い。
 - アリーナのベットは「最初に連携した UUID」固定の口座から引き落とされる（[アリーナ.md](アリーナ.md)）。

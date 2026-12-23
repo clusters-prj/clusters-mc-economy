@@ -25,7 +25,7 @@ MCEconomy/
 │           ├── plugin.yml                  # Paperプラグインメタデータ
 │           └── config.yml                  # デフォルト設定ファイル
 └── target/                                  # ビルド出力（mvnコマンド後）
-    └── mc-economy-1.0.0.jar               # 本番用JAR
+    └── mc-economy-<バージョン>.jar               # 本番用JAR
 ```
 
 ## ビルド方法
@@ -35,7 +35,7 @@ MCEconomy/
 ```bash
 # Java のバージョン確認
 java -version
-# Java 17 以上が必要
+# Java 25 が必要（CI と同じ）
 
 # Maven のバージョン確認
 mvn -version
@@ -65,10 +65,10 @@ mvn install          # ローカルリポジトリにインストール
 
 ```bash
 # JAR ファイルを確認
-ls -lh target/mc-economy-1.0.0.jar
+ls -lh target/mc-economy-<バージョン>.jar
 
 # Paper サーバーにコピー
-cp target/mc-economy-1.0.0.jar /path/to/server/plugins/
+cp target/mc-economy-<バージョン>.jar /path/to/server/plugins/
 ```
 
 ## クラス設計

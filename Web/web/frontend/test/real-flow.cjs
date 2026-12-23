@@ -16,6 +16,7 @@ const H = { 'X-Forwarded-Proto': 'https' }; // 本番はプロキシ(HTTPS)の�
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const until = async (cond, timeout = 20000) => { for (const end = Date.now() + timeout; Date.now() < end && !(await cond());) await sleep(200); };
 
 (async () => {
     if (!fs.existsSync(path.join(WEB, 'glass-dist', 'index.html'))) {
@@ -32,6 +33,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
     // server.js を起動(account_links などは起動時に作られる)
     const proc = spawn('node', ['server.js'], { cwd: WEB, env: helpers.serverEnv() });
+    process.on('exit', () => proc.kill()); // 途中で失敗しても、サーバーを残さない
     let log = '';
     await new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error('server.js が起動しませんでした:\n' + log)), 20000);
@@ -86,9 +88,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         // 2) 送金(スライドは、キーボードの End で確定)
         const inputs = pg.locator('main input');
         await inputs.nth(0).fill('Hanako'); await inputs.nth(1).fill('100'); await pg.waitForTimeout(300);
-        await pg.locator('[role=slider]').first().focus(); await pg.keyboard.press('End'); await pg.waitForTimeout(1500);
+        await pg.locator('[role=slider]').first().focus(); await pg.keyboard.press('End');
+        // 描画の遅い環境(CI)では確定まで時間がかかるので、決まった秒数ではなく結果を待つ
+        await until(async () => (await bal(U1)) === 4900n);
         ok((await bal(U1)) === 4900n && (await bal(U2)) === 3100n, '送金が実行された: Taro 4,900 / Hanako 3,100');
-        await pg.waitForTimeout(800); ok((await text()).includes('4,900'), '画面の残高も更新された');
+        await until(async () => (await text()).includes('4,900')); ok((await text()).includes('4,900'), '画面の残高も更新された');
 
         // 3) 履歴
         await pg.click('nav >> text=履歴'); await pg.waitForURL('**/history'); await pg.waitForTimeout(900);
