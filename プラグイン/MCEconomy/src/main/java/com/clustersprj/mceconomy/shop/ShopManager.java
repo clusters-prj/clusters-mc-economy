@@ -36,7 +36,7 @@ public class ShopManager {
     }
 
     /**
-     * NBTデータなしで新規ショップを作成、または既存のショップデータを更新します[span_27](start_span)[span_27](end_span)。
+     * NBTデータなしで新規ショップを作成します。同じNPCに店があるときは失敗します(他人の店の上書きを防ぐ)[span_27](start_span)[span_27](end_span)。
      *
      * @param npcUuid      ショップに紐づくNPCのUUID[span_28](start_span)[span_28](end_span)
      * @param serverId     ショップを設置するサーバーのID[span_29](start_span)[span_29](end_span)
@@ -52,7 +52,7 @@ public class ShopManager {
     }
 
     /**
-     * NBTデータありで新規ショップを作成、または既存のショップデータを更新します[span_35](start_span)[span_35](end_span)。
+     * NBTデータありで新規ショップを作成します。同じNPCに店があるときは失敗します(他人の店の上書きを防ぐ)[span_35](start_span)[span_35](end_span)。
      *
      * @param npcUuid      ショップに紐づくNPCのUUID[span_36](start_span)[span_36](end_span)
      * @param serverId     ショップを設置するサーバーのID[span_37](start_span)[span_37](end_span)
@@ -72,8 +72,7 @@ public class ShopManager {
         try (Connection conn = dbManager.getConnection();
              PreparedStatement stmt = conn.prepareStatement(
                      "INSERT INTO mce_shops (npc_uuid, server_id, owner_uuid, item_material, item_nbt, price, stock) " +
-                     "VALUES (?, ?, ?, ?, ?, ?, ?) " +
-                     "ON DUPLICATE KEY UPDATE owner_uuid = ?, item_material = ?, item_nbt = ?, price = ?, stock = ?")) {
+                     "VALUES (?, ?, ?, ?, ?, ?, ?)")) {
 
             stmt.setString(1, npcUuid.toString());
             stmt.setString(2, serverId);
@@ -83,18 +82,35 @@ public class ShopManager {
             stmt.setInt(6, price);
             stmt.setInt(7, stock);
 
-            // ON DUPLICATE KEY UPDATE 用
-            stmt.setString(8, ownerUUID.toString());
-            stmt.setString(9, itemMaterial);
-            stmt.setString(10, itemNBT);
-            stmt.setInt(11, price);
-            stmt.setInt(12, stock);
-
             stmt.executeUpdate();
             return true;
 
         } catch (SQLException e) {
             plugin.getLogger().log(Level.WARNING, "Shop creation error", e);
+            return false;
+        }
+    }
+
+    /**
+     * 自分の店の商品を入れ替えます。在庫が残っている店・他人の店は変更しません。
+     *
+     * @return 入れ替えた場合は true
+     */
+    public boolean replaceEmptyShop(UUID npcUuid, String serverId, UUID ownerUUID, String itemMaterial,
+                                    int price, int stock) {
+        try (Connection conn = dbManager.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(
+                     "UPDATE mce_shops SET item_material = ?, item_nbt = NULL, price = ?, stock = ? " +
+                     "WHERE npc_uuid = ? AND server_id = ? AND owner_uuid = ? AND stock = 0")) {
+            stmt.setString(1, itemMaterial);
+            stmt.setInt(2, price);
+            stmt.setInt(3, stock);
+            stmt.setString(4, npcUuid.toString());
+            stmt.setString(5, serverId);
+            stmt.setString(6, ownerUUID.toString());
+            return stmt.executeUpdate() > 0;
+        } catch (SQLException e) {
+            plugin.getLogger().log(Level.WARNING, "Shop replace error", e);
             return false;
         }
     }

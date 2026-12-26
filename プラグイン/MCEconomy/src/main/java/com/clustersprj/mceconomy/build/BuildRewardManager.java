@@ -202,7 +202,12 @@ public class BuildRewardManager {
      */
     private CoreProtectAPI coreProtect() {
         if (coreProtect == null) {
-            coreProtect = resolveCoreProtect();
+            try {
+                coreProtect = resolveCoreProtect();
+            } catch (NoClassDefFoundError e) {
+                // CoreProtect が未導入だと、クラスそのものが無い。この機能だけを無効にして、起動は続ける
+                return null;
+            }
         }
         return coreProtect;
     }

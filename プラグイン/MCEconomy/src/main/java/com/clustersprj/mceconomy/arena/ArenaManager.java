@@ -504,6 +504,11 @@ public class ArenaManager {
         return item == null || item.getType().isAir();
     }
 
+    /** 持ち物を預かっている間(試合中)か。手持ちは貸し出しの初期装備なので、店の在庫などに移させてはいけない */
+    public boolean isHoldingItemsOf(UUID uuid) {
+        return participantStates.containsKey(uuid);
+    }
+
     private void restorePlayer(UUID uuid) {
         ParticipantState state = participantStates.get(uuid);
         if (state == null) return;

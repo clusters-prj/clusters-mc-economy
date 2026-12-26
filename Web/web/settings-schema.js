@@ -37,7 +37,7 @@ const SCHEMA = [
     { key: 'build_reward.query_poll_seconds', group: 'build_reward', label: '建築量照会のポーリング間隔', description: '秒。変更はサーバー再起動後に反映', type: 'int', default: '10', min: 1, apply: 'restart' },
     { key: 'build_reward.max_lookup_days', group: 'build_reward', label: '建築量照会の最大遡り日数', description: '', type: 'int', default: '30', min: 1 },
 
-    { key: 'shop.default_stock', group: 'shop', label: '既定の在庫数', description: '', type: 'int', default: '100', min: 0 },
+    { key: 'shop.default_stock', group: 'shop', label: '既定の在庫数', description: '管理者（権限 mce.shop.admin）が在庫を指定せずに店を作ったときの数。一般のプレイヤーの店は0から始まる', type: 'int', default: '100', min: 0 },
 
     { key: 'account_link.code_expiry_minutes', group: 'account_link', label: '連携コードの有効時間', description: '分', type: 'int', default: '10', min: 1 },
     { key: 'account_link.link_command', group: 'account_link', label: '連携コマンド', description: '画面の案内「ゲーム内で ○○ を実行」に出す、連携コードを出すコマンド。プラグインの config.yml の commands でコマンド名を変えたら、ここも合わせる(例: /mce link)', type: 'string', default: '/mce link', max: 60 },

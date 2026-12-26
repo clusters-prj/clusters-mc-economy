@@ -72,6 +72,10 @@ permissions:
     description: Delete a shop
     default: false
 
+  mce.shop.admin:
+    description: Set shop stock without using items (setstock / create with stock)
+    default: op
+
   mce.shop.manage:
     description: Manage shops (price, stock)
     default: false
