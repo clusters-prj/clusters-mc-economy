@@ -11,6 +11,9 @@ const events=[{id:1,name:'第1回闘技場大会',status:'ACTIVE',world:'world',
 const rank=[['Taro_MC',1420,200],['Hanako',860,30],['Steve',640,300],['=cmd|x',120,0]].map(([n,p,b])=>({player_name:n,blocks_placed:p,blocks_broken:b,score:Math.max(0,p-b)}));
 const qdone={id:7,server_id:'mc1',status:'DONE',range_start:'2026-12-14 00:00:00',range_end:'2026-12-14 23:59:00',error_message:null,ranking:rank};
 module.exports={api:{'/api/user/me':()=>adminMe},tests:[
+ {name:'管理メニュー: スクロールバーを出さず、開いているタブが見える',path:'/tool-admin',after:async pg=>pg.evaluate(()=>{
+   const t=document.querySelector('main [data-glass-highlight]').parentElement,m=t.closest('.overflow-x-auto'),s=getComputedStyle(m),a=t.getBoundingClientRect(),b=m.getBoundingClientRect();
+   return s.overflowY==='hidden'&&s.scrollbarWidth==='none'&&a.left>=b.left&&a.right<=b.right+1;})},
  {name:'管理トップ',path:'/admin',api:{'/api/admin/economy/summary':()=>({market_money_supply:12345678,government_reserve:999000,total_tax_collected:77000}),'/api/admin/government/ledger':()=>ledgerRows},expect:['管理トップ','政府','アリーナ','建築量集計','ツールカタログ','API仕様書','12,345,678 円','999,000 円','政府収支台帳（直近20件）','DIAMOND x1 from Taro'],shot:'s4-admin'},
  {name:'管理者以外は入れない',path:'/admin',api:{'/api/user/me':()=>({...adminMe,is_admin:false})},expect:['管理者権限がありません'],absent:['経済サマリー']},
  {name:'未ログインは /login',path:'/admin',api:{'/api/user/me':()=>({__status:401,body:{}})},expect:['ログイン'],after:async pg=>new URL(pg.url()).pathname==='/login'},

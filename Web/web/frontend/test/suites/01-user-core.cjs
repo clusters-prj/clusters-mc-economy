@@ -1,3 +1,4 @@
+let bad; // ナビがはみ出した画面幅
 let pw; // 退会のときに送られたパスワード
 module.exports={api:{},narrow:true,tests:[
  {name:'フッター: 設定したコミュニティサイトとDiscordのリンクが出る',path:'/main',expect:['コミュニティ','Discord'],after:async pg=>(await pg.locator('footer a:has-text("Discord")').getAttribute('href'))==='https://discord.example.com/invite/test'&&(await pg.locator('footer a:has-text("コミュニティ")').getAttribute('href'))==='https://example.com'},
@@ -55,5 +56,12 @@ module.exports={api:{},narrow:true,tests:[
  },expect:['退会しました'],after:async(pg,{calls})=>calls.includes('POST /api/auth/delete-account')&&pw==='secret-pw',shot:'s2-delete'},
  {name:'設定: 外部ログインで本人確認して戻ると、パスワード欄なしで退会できる',path:'/settings?reauth=ok',expect:['本人確認ができました','退会する'],absent:['退会の手続きへ'],
   after:async pg=>(await pg.locator('input[type=password]').count())===0&&new URL(pg.url()).search===''&&(await pg.locator('button:text-is("退会する")').evaluate(e=>{const r=e.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight;})),shot:'s3-reauth'},
+ {name:'下のナビ: どのスマホ幅でも、項目が枠からはみ出さない',path:'/main',run:async pg=>{
+   const vp=pg.viewportSize();bad=[];
+   for(const w of [320,344,360,375,390,393,402,412,421,430]){await pg.setViewportSize({width:w,height:800});await pg.waitForTimeout(120);
+     const over=await pg.evaluate(()=>{const f=document.querySelector('nav.vt-nav').firstElementChild.getBoundingClientRect();return [...document.querySelectorAll('nav.vt-nav button, nav.vt-nav [role=radio]')].some(e=>{const r=e.getBoundingClientRect();return r.left<f.left+4||r.right>f.right-4;});});
+     if(over)bad.push(w);}
+   await pg.setViewportSize(vp);
+ },after:async()=>{if(bad.length)console.log('  はみ出した幅: '+bad);return bad.length===0;}},
  {name:'存在しないURL',path:'/nope',expect:['ページが見つかりません']},
 ]};
