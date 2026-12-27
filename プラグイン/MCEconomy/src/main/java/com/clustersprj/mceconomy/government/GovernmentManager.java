@@ -398,21 +398,10 @@ public class GovernmentManager {
             conn.setAutoCommit(false);
 
             try {
-                // 政府から引き出し
-                if (!economyManager.takeMoney(conn, governmentUUID, governmentName, amount)) {
+                if (!distributeGovernmentFunds(conn, recipientUUID, recipientName, amount, reason)) {
                     conn.rollback();
                     return false;
                 }
-
-                // プレイヤーに給付
-                if (!economyManager.giveMoney(conn, recipientUUID, recipientName, amount)) {
-                    conn.rollback();
-                    return false;
-                }
-
-                // 台帳に記録
-                recordLedger(conn, "FUND_DISTRIBUTE", amount, 
-                           "To: " + recipientName + " - " + reason);
 
                 conn.commit();
                 plugin.getLogger().info("政府資金配分: " + recipientName + " に " + amount + 
@@ -431,6 +420,27 @@ public class GovernmentManager {
             plugin.getLogger().log(Level.WARNING, "Distribution transaction error", e);
             return false;
         }
+    }
+
+    /**
+     * {@link #distributeGovernmentFunds(UUID, String, long, String)} の本体です。
+     * 呼び出し側のトランザクションの中で実行します（コミット・ロールバックは呼び出し側が行います）。
+     *
+     * @return 国庫の残高が足りないときは {@code false}（何も変更しません）
+     */
+    public boolean distributeGovernmentFunds(Connection conn, UUID recipientUUID, String recipientName,
+                                             long amount, String reason) throws SQLException {
+        // 政府から引き出し
+        if (!economyManager.takeMoney(conn, governmentUUID, governmentName, amount)) {
+            return false;
+        }
+        // プレイヤーに給付
+        if (!economyManager.giveMoney(conn, recipientUUID, recipientName, amount)) {
+            throw new SQLException("給付先の残高に加算できませんでした: " + recipientUUID);
+        }
+        // 台帳に記録
+        recordLedger(conn, "FUND_DISTRIBUTE", amount, "To: " + recipientName + " - " + reason);
+        return true;
     }
 
     /**

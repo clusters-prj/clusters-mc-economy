@@ -50,7 +50,7 @@ public class ShopCommand implements CommandExecutor, TabCompleter {
 
     /** 在庫の出し入れができない状態なら、理由を伝えて true を返します */
     private boolean cannotMoveItems(Player player) {
-        if (plugin.getArenaManager().isHoldingItemsOf(player.getUniqueId())) {
+        if (plugin.getArenaManager().isHoldingItemsOf(player)) {
             send(player, "<red>アリーナの試合中は、在庫を出し入れできません");
             return true;
         }

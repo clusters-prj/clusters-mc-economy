@@ -194,6 +194,12 @@ public class DatabaseManager {
             executeUpdate(conn,
                     "ALTER TABLE mce_arena_events ADD COLUMN IF NOT EXISTS loadout TEXT NULL DEFAULT NULL");
 
+            // 賞金の支払い状況。PENDING の間は、払えるまで再試行する（ArenaSettlement）。
+            // この列ができる前に終わった試合は NONE になり、二重に払われることはない
+            executeUpdate(conn,
+                    "ALTER TABLE mce_arena_events ADD COLUMN IF NOT EXISTS " +
+                    "prize_status ENUM('NONE','PENDING','PAID') NOT NULL DEFAULT 'NONE'");
+
             // mce_arena_participants（アリーナイベントの対戦カード）
             executeUpdate(conn,
                     "CREATE TABLE IF NOT EXISTS mce_arena_participants (" +

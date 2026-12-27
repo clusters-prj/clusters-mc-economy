@@ -169,10 +169,9 @@ public class MCEconomy extends JavaPlugin {
         getLogger().info("===================================");
         getLogger().info("Clusters MC Economy を無効化しています...");
 
-        // DB切断より先に行う（退避中の持ち物はメモリ上にしかないため、
-        // ここで返却しないと試合中のプレイヤーが持ち物を失う）
+        // DB切断より先に行う（記録できていない決着があれば、ここで記録する）
         if (arenaManager != null) {
-            arenaManager.restoreAllParticipants();
+            arenaManager.shutdown();
             getLogger().info("✓ アリーナ参加者の持ち物を返却しました");
         }
 

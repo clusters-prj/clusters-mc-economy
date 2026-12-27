@@ -147,6 +147,7 @@
 | winner_uuid | UUID NULL | 優勝者 |
 | created_at / resolved_at | TIMESTAMP | |
 | loadout | TEXT NULL | 初期装備。1 行 1 アイテムの `MATERIAL:個数` |
+| prize_status | ENUM('NONE','PENDING','PAID') | 賞金の支払い状況。既定 NONE。Java が `ALTER TABLE` で補う（[アリーナ.md](アリーナ.md) §3.5） |
 
 インデックス: `idx_status (status)`
 
