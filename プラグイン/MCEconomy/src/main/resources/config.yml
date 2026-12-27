@@ -53,6 +53,8 @@ economy:
 shop:
   # Default shop stock (per item)
   default_stock: 100
+  # 価格0(無料)の店を許可するか。false にすると作れず、すでにある価格0の店でも買えない
+  allow_free: true
   # Enable shop price updates from web
   sync_prices: true
   # Sync interval in seconds

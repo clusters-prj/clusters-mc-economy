@@ -34,12 +34,14 @@ public class ShopUI implements Listener {
     private final EconomyManager economyManager;
     private final String GUI_TITLE = ChatColor.DARK_BLUE + "ショップ";
     private final NamespacedKey shopNpcKey;
+    private final NamespacedKey shopPriceKey;
 
     public ShopUI(MCEconomy plugin) {
         this.plugin = plugin;
         this.shopManager = plugin.getShopManager();
         this.economyManager = plugin.getEconomyManager(); // 既存のインスタンスを使用するように修正
         this.shopNpcKey = new NamespacedKey(plugin, "shop_npc_uuid");
+        this.shopPriceKey = new NamespacedKey(plugin, "shop_price");
     }
 
     /**
@@ -110,6 +112,8 @@ public class ShopUI implements Listener {
             
             // アイテムにNPCのUUIDをタグとして埋め込む (購入時にDBから最新情報を引くため)
             meta.getPersistentDataContainer().set(shopNpcKey, PersistentDataType.STRING, shop.getNpcUuid().toString());
+            // 表示した価格。クリックしたときに値上げされていないか確かめる
+            meta.getPersistentDataContainer().set(shopPriceKey, PersistentDataType.INTEGER, shop.getPrice());
             
             meta.setLore(lore);
             shopItem.setItemMeta(meta);
@@ -137,7 +141,9 @@ public class ShopUI implements Listener {
         if (meta == null) return;
 
         String uuidStr = meta.getPersistentDataContainer().get(shopNpcKey, PersistentDataType.STRING);
-        if (uuidStr == null) return;
+        Integer shownPrice = meta.getPersistentDataContainer().get(shopPriceKey, PersistentDataType.INTEGER);
+        if (uuidStr == null || shownPrice == null) return;
+        Material shownMaterial = clicked.getType();
 
         UUID npcUuid = UUID.fromString(uuidStr);
         if (plugin.getArenaManager().isHoldingItemsOf(player)) {
@@ -146,11 +152,14 @@ public class ShopUI implements Listener {
             return;
         }
         if (plugin.getDbTasks().isMovingItems(player.getUniqueId())) return; // 前のクリックの処理中
-        plugin.getDbTasks().runItems(player, () -> buy(player, npcUuid));
+        plugin.getDbTasks().runItems(player, () -> buy(player, npcUuid, shownMaterial, shownPrice));
     }
 
-    /** 1個購入します(メインスレッドの外で実行) */
-    private void buy(Player player, UUID npcUuid) throws Exception {
+    /**
+     * 1個購入します(メインスレッドの外で実行)。
+     * 画面に出ていた商品・価格と今の内容が違えば、購入せずに画面を更新します
+     */
+    private void buy(Player player, UUID npcUuid, Material shownMaterial, int shownPrice) throws Exception {
         String serverId = plugin.getConfigManager().getServerId();
         ShopManager.Shop shop = shopManager.getShop(npcUuid, serverId);
         if (shop == null) {
@@ -170,7 +179,17 @@ public class ShopUI implements Listener {
             return;
         }
 
+        if (itemMaterial != shownMaterial || shop.getPrice() != shownPrice) {
+            send(player, "<yellow>商品か価格が変わりました。代金は引き落とされていません。新しい内容を確認してください。");
+            refreshGui(player, shop);
+            return;
+        }
+
         long itemPrice = shop.getPrice();
+        if (itemPrice == 0 && !plugin.getConfigManager().isFreeShopAllowed()) {
+            send(player, "<red>このサーバーでは、価格0の店は利用できません。");
+            return;
+        }
         long playerBalance = economyManager.getBalance(player.getUniqueId());
         if (playerBalance < itemPrice) {
             send(player, "<red>お金が足りません！ (必要: " + economyManager.formatMoney(itemPrice) + ", 所持: " + economyManager.formatMoney(playerBalance) + ")");
@@ -202,9 +221,13 @@ public class ShopUI implements Listener {
 
         // 店の画面を開いたままなら、最新の在庫数に更新する
         ShopManager.Shop freshShop = shopManager.getShop(npcUuid, serverId);
-        if (freshShop == null) return;
+        if (freshShop != null) refreshGui(player, freshShop);
+    }
+
+    /** 店の画面を開いたままなら、shop の内容で開き直します */
+    private void refreshGui(Player player, ShopManager.Shop shop) {
         plugin.getDbTasks().later(() -> {
-            if (player.isOnline() && player.getOpenInventory().getTitle().equals(GUI_TITLE)) openShopGui(player, freshShop);
+            if (player.isOnline() && player.getOpenInventory().getTitle().equals(GUI_TITLE)) openShopGui(player, shop);
         });
     }
 }

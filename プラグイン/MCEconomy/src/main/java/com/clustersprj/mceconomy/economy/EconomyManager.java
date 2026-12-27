@@ -394,7 +394,10 @@ public class EconomyManager {
 
                 // 【変更点】事前に getBalance する必要はなし！
                 // takeMoney が自動で残高不足を判定して弾いてくれる
-                if (!takeMoney(conn, buyerUUID, buyerName, totalPrice)) {
+                // 無料のときは動かすお金がない。取引の記録に要る口座だけ用意する
+                if (totalPrice == 0) {
+                    syncPlayerAccount(conn, buyerUUID, buyerName);
+                } else if (!takeMoney(conn, buyerUUID, buyerName, totalPrice)) {
                     conn.rollback();
                     return PurchaseResult.FAILED;
                 }

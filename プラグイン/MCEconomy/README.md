@@ -161,6 +161,7 @@ economy:
 ```yaml
 shop:
   default_stock: 100       # デフォルト在庫数
+  allow_free: true         # 価格0(無料)の店を許可するか
   sync_prices: true        # Webからの価格同期を有効にするか
   sync_interval: 300       # 同期間隔 (秒)
 ```

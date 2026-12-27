@@ -48,6 +48,13 @@ public class ShopCommand implements CommandExecutor, TabCompleter {
         to.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() + message));
     }
 
+    /** 価格0が許可されていないサーバーで0が指定されたら、理由を伝えて true を返します */
+    private boolean rejectFreePrice(org.bukkit.command.CommandSender sender, int price) {
+        if (price != 0 || plugin.getConfigManager().isFreeShopAllowed()) return false;
+        send(sender, "<red>このサーバーでは、価格を0にできません");
+        return true;
+    }
+
     /** 在庫の出し入れができない状態なら、理由を伝えて true を返します */
     private boolean cannotMoveItems(Player player) {
         if (plugin.getArenaManager().isHoldingItemsOf(player)) {
@@ -154,6 +161,7 @@ public class ShopCommand implements CommandExecutor, TabCompleter {
                     "<red>価格と在庫は0以上である必要があります"));
             return true;
         }
+        if (rejectFreePrice(sender, price)) return true;
 
         // 在庫は、手持ちのアイテムを入れて増やす。何もないところから作れるのは管理者だけ
         if (stock > 0 && !sender.hasPermission(STOCK_ADMIN)) {
@@ -380,6 +388,12 @@ public class ShopCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() + "<red>無効な数値、または無効なUUIDです"));
             return true;
         }
+
+        if (price < 0) {
+            send(sender, "<red>価格は0以上にしてください");
+            return true;
+        }
+        if (rejectFreePrice(sender, price)) return true;
 
         return plugin.getDbTasks().command(sender, () -> {
             String serverId = plugin.getConfigManager().getServerId();

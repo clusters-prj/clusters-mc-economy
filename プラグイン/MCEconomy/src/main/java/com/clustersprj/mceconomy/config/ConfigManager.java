@@ -460,6 +460,15 @@ public class ConfigManager {
     }
 
     /**
+     * 価格0(無料)の店を許可するかを取得します。
+     *
+     * @return 許可する場合は true（デフォルト: true）
+     */
+    public boolean isFreeShopAllowed() {
+        return getBoolean("shop.allow_free", true);
+    }
+
+    /**
      * グローバルまたは他サーバー間でのショップ価格同期が有効かどうかを取得します。
      *
      * @return 同期が有効な場合は true、無効な場合は false（デフォルト: true）
