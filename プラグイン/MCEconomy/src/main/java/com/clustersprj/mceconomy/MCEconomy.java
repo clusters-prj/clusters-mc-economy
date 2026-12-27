@@ -22,6 +22,7 @@ import com.clustersprj.mceconomy.tool.ToolGUI;
 import com.clustersprj.mceconomy.tool.ToolManager;
 import com.clustersprj.mceconomy.tool.ToolPermissionListener;
 import com.clustersprj.mceconomy.listener.PlayerListener;
+import com.clustersprj.mceconomy.util.DbTasks;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -44,6 +45,7 @@ public class MCEconomy extends JavaPlugin {
     private ToolGUI toolGui;
     private LoginBonusManager loginBonusManager; // 追加
     private ArenaManager arenaManager; // 追加
+    private DbTasks dbTasks;
     private BuildRewardManager buildRewardManager; // 追加
 
     @Override
@@ -64,6 +66,8 @@ public class MCEconomy extends JavaPlugin {
             this.databaseManager = new DatabaseManager(this, configManager);
             databaseManager.initialize();
             getLogger().info("✓ データベースに接続しました");
+
+            this.dbTasks = new DbTasks(this);
 
             // Create tables
             databaseManager.createTables();
@@ -86,6 +90,7 @@ public class MCEconomy extends JavaPlugin {
 
             // Shop system initialization
             this.shopManager = new ShopManager(this); // 追加
+            shopManager.startNpcIndex();
             getLogger().info("✓ ショップシステムを初期化しました");
 
             // Shop command registration
@@ -169,6 +174,12 @@ public class MCEconomy extends JavaPlugin {
         getLogger().info("===================================");
         getLogger().info("Clusters MC Economy を無効化しています...");
 
+        // DBを切断する前に、途中の処理(購入・在庫の出し入れなど)を終わらせる。
+        // 持ち物を動かすので、アリーナの返却よりも先に行う
+        if (dbTasks != null) {
+            dbTasks.shutdown();
+        }
+
         // DB切断より先に行う（記録できていない決着があれば、ここで記録する）
         if (arenaManager != null) {
             arenaManager.shutdown();
@@ -234,6 +245,11 @@ public class MCEconomy extends JavaPlugin {
         return toolManager;
     }
 
+    /** DBを使う処理を、メインスレッドの外で実行する窓口 */
+    public DbTasks getDbTasks() {
+        return dbTasks;
+    }
+
     public ArenaManager getArenaManager() {
         return arenaManager;
     }
@@ -244,13 +260,17 @@ public class MCEconomy extends JavaPlugin {
 
     /**
      * Reload plugin configuration and database
+     * (DBを待つので、メインスレッドの外から呼ぶ。設定ファイルの読み込みだけはメインスレッドで行う)
      */
     public void reloadPlugin() {
         try {
             getLogger().info("Clusters MC Economy をリロード中...");
 
             // Reload config
-            configManager.loadConfig();
+            dbTasks.sync(() -> {
+                configManager.loadConfig();
+                return null;
+            });
             getLogger().info("✓ 設定ファイルを再読み込みしました");
 
             if (settingsSync != null) {

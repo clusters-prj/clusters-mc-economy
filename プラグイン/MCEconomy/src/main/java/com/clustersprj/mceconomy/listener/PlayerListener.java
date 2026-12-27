@@ -12,6 +12,9 @@ import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+
+import java.util.UUID;
 
 /**
  * プレイヤーの行動に関するイベントを監視し、経済システムや特典処理へ仲介するリスナークラスです。
@@ -55,15 +58,22 @@ public class PlayerListener implements Listener {
      */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerJoin(PlayerJoinEvent event) {
-        economyManager.ensurePlayerAccount(
-                event.getPlayer().getUniqueId(),
-                event.getPlayer().getName());
-        
-        // ログインボーナスをチェック
-        loginBonusManager.checkAndGrantLoginBonus(
-                event.getPlayer().getUniqueId(), event.getPlayer().getName());
+        UUID uuid = event.getPlayer().getUniqueId();
+        String name = event.getPlayer().getName();
+        plugin.getDbTasks().run(uuid, () -> {
+            economyManager.ensurePlayerAccount(uuid, name);
+            loginBonusManager.checkAndGrantLoginBonus(uuid, name);
+            plugin.getLogger().info("プレイヤー " + name + " のアカウントを確認しました");
+        });
+    }
 
-        plugin.getLogger().info("プレイヤー " + event.getPlayer().getName() + " のアカウントを確認しました");
+    /**
+     * ログアウトの前に、購入や在庫の出し入れの途中なら終わらせます。
+     * このあと本人のデータが保存されるので、間に合わないと品物が消えてしまいます。
+     */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        plugin.getDbTasks().finishItems(event.getPlayer());
     }
 
     /**

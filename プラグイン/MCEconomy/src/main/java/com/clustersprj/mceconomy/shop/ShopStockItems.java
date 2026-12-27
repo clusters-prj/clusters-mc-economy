@@ -1,8 +1,12 @@
 package com.clustersprj.mceconomy.shop;
 
 import org.bukkit.Material;
+import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
+
+import java.util.Collection;
+import java.util.List;
 
 /**
  * ショップの在庫と、プレイヤーの手持ちアイテムを出し入れする処理です。
@@ -61,11 +65,28 @@ public final class ShopStockItems {
         return true;
     }
 
-    /** 手持ちに quantity 個を加えます。先に {@link #room} で空きを確認しておくこと */
-    public static void give(PlayerInventory inv, Material material, int quantity) {
+    /**
+     * quantity 個を渡します。入りきらない分と、受け取れない状態(死亡中など)のときは足元に落とします。
+     *
+     * @return 足元に落としたものがあれば true
+     */
+    public static boolean give(Player player, Material material, int quantity) {
         int max = material.getMaxStackSize();
+        boolean dropped = false;
         for (int left = quantity; left > 0; left -= max) {
-            inv.addItem(new ItemStack(material, Math.min(left, max)));
+            dropped |= give(player, new ItemStack(material, Math.min(left, max)));
         }
+        return dropped;
+    }
+
+    /** {@link #give(Player, Material, int)} の、1スタック分 */
+    public static boolean give(Player player, ItemStack item) {
+        // 死亡中の手持ちは復活で消えるので、入れずに落とす
+        Collection<ItemStack> leftover = player.isDead() || !player.isOnline()
+                ? List.of(item) : player.getInventory().addItem(item).values();
+        for (ItemStack drop : leftover) {
+            player.getWorld().dropItemNaturally(player.getLocation(), drop);
+        }
+        return !leftover.isEmpty();
     }
 }

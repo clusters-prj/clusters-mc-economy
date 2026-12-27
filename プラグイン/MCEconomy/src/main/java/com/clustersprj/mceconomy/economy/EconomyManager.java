@@ -3,6 +3,7 @@ package com.clustersprj.mceconomy.economy;
 import com.clustersprj.mceconomy.MCEconomy;
 import com.clustersprj.mceconomy.config.ConfigManager;
 import com.clustersprj.mceconomy.database.DatabaseManager;
+import com.clustersprj.mceconomy.shop.ShopManager;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -333,7 +334,33 @@ public class EconomyManager {
     public boolean processPurchase(UUID buyerUUID, String buyerName,
                                    UUID ownerUUID, String ownerName,
                                    String itemMaterial, int quantity, long unitPrice) {
-        if (quantity <= 0 || unitPrice < 0) return false;
+        return purchase(buyerUUID, buyerName, ownerUUID, ownerName, itemMaterial, quantity, unitPrice, null) == PurchaseResult.OK;
+    }
+
+    /** 店での購入の結果 */
+    public enum PurchaseResult {
+        OK,
+        /** 売り切れたか、見ている間に商品や価格が変わった */
+        SHOP_CHANGED,
+        /** 残高不足やDBエラー */
+        FAILED
+    }
+
+    /**
+     * 店から quantity 個を購入します。在庫・代金・税・記録を1つのトランザクションで動かすので、
+     * 途中で失敗しても、在庫だけ、代金だけが減ることはありません。
+     *
+     * @param shop 購入者が見た店の内容。商品や価格がこれと変わっていれば購入しません
+     */
+    public PurchaseResult purchaseFromShop(UUID buyerUUID, String buyerName, String ownerName,
+                                           ShopManager.Shop shop, int quantity) {
+        return purchase(buyerUUID, buyerName, shop.getOwnerUUID(), ownerName, shop.getItemMaterial(), quantity, shop.getPrice(), shop);
+    }
+
+    private PurchaseResult purchase(UUID buyerUUID, String buyerName,
+                                    UUID ownerUUID, String ownerName,
+                                    String itemMaterial, int quantity, long unitPrice, ShopManager.Shop shop) {
+        if (quantity <= 0 || unitPrice < 0) return PurchaseResult.FAILED;
 
         long totalPrice = unitPrice * quantity;
         long taxAmount = calculateTax(totalPrice);
@@ -347,11 +374,29 @@ public class EconomyManager {
             conn.setAutoCommit(false);
 
             try {
+                if (shop != null) {
+                    try (PreparedStatement stmt = conn.prepareStatement(
+                            "UPDATE mce_shops SET stock = stock - ? WHERE npc_uuid = ? AND server_id = ? " +
+                            "AND stock >= ? AND price = ? AND item_material = ? AND owner_uuid = ?")) {
+                        stmt.setInt(1, quantity);
+                        stmt.setString(2, shop.getNpcUuid().toString());
+                        stmt.setString(3, shop.getServerId());
+                        stmt.setInt(4, quantity);
+                        stmt.setLong(5, unitPrice);
+                        stmt.setString(6, itemMaterial);
+                        stmt.setString(7, ownerUUID.toString());
+                        if (stmt.executeUpdate() == 0) {
+                            conn.rollback();
+                            return PurchaseResult.SHOP_CHANGED;
+                        }
+                    }
+                }
+
                 // 【変更点】事前に getBalance する必要はなし！
                 // takeMoney が自動で残高不足を判定して弾いてくれる
                 if (!takeMoney(conn, buyerUUID, buyerName, totalPrice)) {
                     conn.rollback();
-                    return false;
+                    return PurchaseResult.FAILED;
                 }
 
                 // Add to shop owner
@@ -360,7 +405,7 @@ public class EconomyManager {
                 if (netProfit > 0) {
                     if (!giveMoney(conn, ownerUUID, ownerName, netProfit)) {
                         conn.rollback();
-                        return false;
+                        return PurchaseResult.FAILED;
                     }
                 } else {
                     // トランザクション内なので、別コネクションを取る公開版ではなく
@@ -375,7 +420,7 @@ public class EconomyManager {
                 if (taxAmount > 0) {
                     if (!giveMoney(conn, governmentUUID, governmentName, taxAmount)) {
                         conn.rollback();
-                        return false;
+                        return PurchaseResult.FAILED;
                     }
                 }
 
@@ -407,19 +452,19 @@ public class EconomyManager {
                 }
 
                 conn.commit();
-                return true;
+                return PurchaseResult.OK;
 
             } catch (Exception e) {
                 conn.rollback();
                 plugin.getLogger().log(Level.WARNING, "Purchase error", e);
-                return false;
+                return PurchaseResult.FAILED;
             } finally {
                 conn.setAutoCommit(true);
             }
 
         } catch (SQLException e) {
             plugin.getLogger().log(Level.WARNING, "Purchase transaction error", e);
-            return false;
+            return PurchaseResult.FAILED;
         }
     }
 

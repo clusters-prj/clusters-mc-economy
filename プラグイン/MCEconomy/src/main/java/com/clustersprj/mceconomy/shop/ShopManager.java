@@ -4,10 +4,11 @@ import com.clustersprj.mceconomy.MCEconomy;
 import com.clustersprj.mceconomy.config.ConfigManager;
 import com.clustersprj.mceconomy.database.DatabaseManager;
 import org.bukkit.Material;
-import org.bukkit.entity.Entity;
 
 import java.sql.*;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
 
 /**
@@ -23,6 +24,10 @@ public class ShopManager {
 
     /** 設定ファイルを制御するマネージャー */
     private final ConfigManager configManager;
+
+    /** このサーバーの、店のあるNPC */
+    private volatile Set<UUID> shopNpcs = ConcurrentHashMap.newKeySet();
+    private final AtomicInteger npcIndexChanges = new AtomicInteger();
 
     /**
      * ShopManager を初期化するためのコンストラクタです[span_25](start_span)[span_25](end_span)。
@@ -83,6 +88,7 @@ public class ShopManager {
             stmt.setInt(7, stock);
 
             stmt.executeUpdate();
+            updateNpcIndex(npcUuid, true);
             return true;
 
         } catch (SQLException e) {
@@ -322,7 +328,9 @@ public class ShopManager {
             stmt.setString(1, npcUuid.toString());
             stmt.setString(2, serverId);
 
-            return stmt.executeUpdate() > 0;
+            boolean deleted = stmt.executeUpdate() > 0;
+            updateNpcIndex(npcUuid, false);
+            return deleted;
 
         } catch (SQLException e) {
             plugin.getLogger().log(Level.WARNING, "Shop delete error", e);
@@ -355,14 +363,47 @@ public class ShopManager {
     }
 
     /**
-     * エンティティ（村人などのBukkit Entity）からそのUUIDを基にショップ情報を取得します[span_81](start_span)[span_81](end_span)。
-     *
-     * @param entity   調査対象のBukkit エンティティ[span_82](start_span)[span_82](end_span)
-     * @param serverId 対象のサーバーID[span_83](start_span)[span_83](end_span)
-     * @return 該当するショップが存在する場合は {@link Shop} インスタンス、なければ null[span_84](start_span)[span_84](end_span)
+     * 店のあるNPCの一覧を読み込み、以降10秒ごとに読み直します。
+     * <p>
+     * 村人を右クリックした瞬間に「店か、ただの村人か」を決めなければならず、DBの返事を待てないためです。
+     * 別の場所(Webなど)での変更は最大10秒遅れて反映されます。このサーバーでの作成・削除はすぐに反映されます。
+     * </p>
      */
-    public Shop getShopByEntity(Entity entity, String serverId) {
-        return getShop(entity.getUniqueId(), serverId);
+    public void startNpcIndex() {
+        refreshNpcIndex();
+        plugin.getServer().getScheduler().runTaskTimerAsynchronously(plugin, this::refreshNpcIndex, 200L, 200L);
+    }
+
+    private void refreshNpcIndex() {
+        int before = npcIndexChanges.get();
+        Set<UUID> latest = ConcurrentHashMap.newKeySet();
+        try (Connection conn = dbManager.getConnection();
+             PreparedStatement stmt = conn.prepareStatement("SELECT npc_uuid FROM mce_shops WHERE server_id = ?")) {
+            stmt.setString(1, plugin.getConfigManager().getServerId());
+            try (ResultSet rs = stmt.executeQuery()) {
+                while (rs.next()) latest.add(UUID.fromString(rs.getString("npc_uuid")));
+            }
+        } catch (SQLException e) {
+            plugin.getLogger().log(Level.WARNING, "店の一覧を読み込めませんでした。前の一覧を使います", e);
+            return;
+        }
+        synchronized (npcIndexChanges) {
+            // 読んでいる間に作成・削除があれば、古い一覧で上書きしない(次の回で読み直す)
+            if (npcIndexChanges.get() == before) shopNpcs = latest;
+        }
+    }
+
+    private void updateNpcIndex(UUID npcUuid, boolean exists) {
+        synchronized (npcIndexChanges) {
+            npcIndexChanges.incrementAndGet();
+            if (exists) shopNpcs.add(npcUuid);
+            else shopNpcs.remove(npcUuid);
+        }
+    }
+
+    /** このNPCに店があるか。DBを見ないので、メインスレッドから呼べます */
+    public boolean isShopNpc(UUID npcUuid) {
+        return shopNpcs.contains(npcUuid);
     }
 
     /**

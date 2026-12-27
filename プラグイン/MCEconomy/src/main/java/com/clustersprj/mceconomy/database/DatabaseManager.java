@@ -12,7 +12,7 @@ public class DatabaseManager {
 
     private final JavaPlugin plugin;
     private final ConfigManager configManager;
-    private HikariDataSource dataSource;
+    private volatile HikariDataSource dataSource;
 
     public DatabaseManager(JavaPlugin plugin, ConfigManager configManager) {
         this.plugin = plugin;
@@ -68,8 +68,17 @@ public class DatabaseManager {
      * </p>
      */
     public void reconnect() throws Exception {
-        shutdown();
-        initialize();
+        HikariDataSource previous = dataSource;
+        try {
+            initialize();
+        } catch (Exception e) {
+            if (dataSource != previous) {
+                dataSource.close();
+                dataSource = previous; // 新しい設定でつながらなければ、今までの接続を使い続ける
+            }
+            throw e;
+        }
+        if (previous != null) previous.close();
     }
 
     /**

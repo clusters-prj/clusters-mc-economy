@@ -48,6 +48,10 @@ public class ArenaManager {
     private final Map<Integer, CachedEvent> activeEventsCache = new ConcurrentHashMap<>();
     // イベント一覧を1度でもDBから読めたか。読める前は「試合が終わった」と判断できないので、持ち物を返さない
     private boolean cacheReady = false;
+    // 一覧を読み出している最中か
+    private boolean refreshing = false;
+    // 読み出した一覧から除く試合（決着済み。DBにはまだ反映されていないかもしれない）
+    private Set<Integer> decided = new HashSet<>();
     // 読み出せない預かりデータがあるプレイヤー（0.5秒ごとに同じエラーを出さないため）
     private final Set<UUID> brokenStashes = new HashSet<>();
     // 立ち入り拒否メッセージの連投防止（プレイヤーUUID -> 最終送信時刻）
@@ -70,7 +74,7 @@ public class ArenaManager {
      * </p>
      */
     public void startZoneWatcher() {
-        refreshActiveEventsCache();
+        applyActiveEvents(loadActiveEvents());
         plugin.getServer().getScheduler().runTaskTimer(plugin, this::refreshActiveEventsCache, 100L, 100L); // 5秒ごと
         plugin.getServer().getScheduler().runTaskTimer(plugin, this::sweepPlayersInZones, 20L, 10L); // 0.5秒ごと
         // 前回払い切れなかった賞金・配当を払う。起動直後と、その後1分ごと
@@ -114,15 +118,29 @@ public class ArenaManager {
     }
 
     /**
-     * ACTIVEなアリーナイベント一覧をDBから取得し、ゾーン監視用キャッシュを更新します。
+     * ACTIVEなアリーナイベント一覧をDBから取得し(別スレッド)、ゾーン監視用キャッシュを更新します(メインスレッド)。
      * キャッシュから外れた（解決/キャンセルされた）イベントの参加者には、次の走査で持ち物を返します。
      */
     private void refreshActiveEventsCache() {
+        if (refreshing) return; // DBが遅く、前回の読み出しがまだ終わっていない
+        refreshing = true;
+
         // 決着の記録が終わっていない試合は、DBではまだ ACTIVE に見えるので除く。
-        // 読み出しの最中に記録が終わっても取りこぼさないよう、先に控えておく
-        Set<Integer> decided = settlement.pendingEventIds();
+        // 読み出しの最中に決着した試合は checkKillTrigger がここに加える
+        decided = settlement.pendingEventIds();
         if (!decided.isEmpty()) runSettlementAsync();
 
+        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+            Map<Integer, CachedEvent> latest = loadActiveEvents();
+            plugin.getDbTasks().later(() -> {
+                refreshing = false;
+                applyActiveEvents(latest);
+            });
+        });
+    }
+
+    /** @return 読み出せなければ null */
+    private Map<Integer, CachedEvent> loadActiveEvents() {
         Map<Integer, CachedEvent> latest = new HashMap<>();
         try (Connection conn = dbManager.getConnection()) {
             try (PreparedStatement stmt = conn.prepareStatement(
@@ -155,11 +173,15 @@ public class ArenaManager {
                     }
                 }
             }
-        } catch (SQLException e) {
+        } catch (SQLException | RuntimeException e) {
             plugin.getLogger().log(Level.WARNING, "アリーナイベントキャッシュ更新エラー", e);
-            return;
+            return null;
         }
+        return latest;
+    }
 
+    private void applyActiveEvents(Map<Integer, CachedEvent> latest) {
+        if (latest == null) return; // 読めなかったときは、前の内容のまま続ける
         latest.keySet().removeAll(decided);
         activeEventsCache.clear();
         activeEventsCache.putAll(latest);
@@ -203,6 +225,7 @@ public class ArenaManager {
             // 記録と支払いは、ゲームを止めないよう非同期で行う。失敗しても再試行される
             if (settlement.submit(new ArenaSettlement.Result(event.id, event.name, killer.getUniqueId(), killer.getName()))) {
                 activeEventsCache.remove(event.id);
+                decided.add(event.id);
                 runSettlementAsync();
             }
         }
@@ -378,6 +401,8 @@ public class ArenaManager {
 
     private void enterMatch(Player player, CachedEvent event) {
         if (stash.exists(player) || player.isDead()) return; // 既に預かっている
+        // 購入や在庫の出し入れの途中なら、終わるのを待つ（0.5秒ごとに呼ばれるので、次の機会に入る）
+        if (plugin.getDbTasks().isMovingItems(player.getUniqueId())) return;
 
         // カーソルやクラフト枠にあるアイテムを手持ちに戻してから預かる
         player.closeInventory();
@@ -458,6 +483,7 @@ public class ArenaManager {
      */
     private void returnItemsIfMatchEnded(Player player) {
         if (!cacheReady || !stash.exists(player) || player.isDead()) return;
+        if (plugin.getDbTasks().isMovingItems(player.getUniqueId())) return;
         if (brokenStashes.contains(player.getUniqueId())) return;
         try {
             ArenaStash.Contents contents = stash.load(player);

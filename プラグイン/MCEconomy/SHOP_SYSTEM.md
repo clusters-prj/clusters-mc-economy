@@ -187,7 +187,7 @@ public boolean deleteShop(int npcId, String serverId)
 
 // 確認
 public boolean shopExists(int npcId, String serverId)
-public Shop getShopByEntity(Entity entity, String serverId)
+public boolean isShopNpc(UUID npcUuid)   // DBを見ない。メインスレッドから呼べる
 ```
 
 ### 使用例
@@ -246,34 +246,28 @@ public static class Shop {
 ```java
 @EventHandler
 public void onEntityInteract(PlayerInteractEntityEvent event) {
-    Entity entity = event.getRightClicked();
+    UUID npcUuid = event.getRightClicked().getUniqueId();
+    if (!shopManager.isShopNpc(npcUuid)) return;
     Player player = event.getPlayer();
-    String serverId = plugin.getConfigManager().getServerId();
-    
-    // Shop 取得
-    ShopManager.Shop shop = shopManager.getShopByEntity(entity, serverId);
-    if (shop == null) return;
-    
-    // 在庫確認
-    if (!shop.hasStock(1)) {
-        player.sendMessage("売り切れました");
-        return;
-    }
-    
-    // 購入処理（EconomyManager を使用）
-    EconomyManager economy = new EconomyManager(plugin);
-    boolean purchased = economy.processPurchase(
-        player.getUniqueId(), player.getName(),
-        shop.getOwnerUUID(), "ShopOwner",
-        shop.getItemMaterial(), 1, shop.getPrice()
-    );
-    
-    if (purchased) {
-        shopManager.removeStock(shop.getNpcId(), serverId, 1);
-        player.sendMessage("購入しました");
-    } else {
-        player.sendMessage("残高不足です");
-    }
+
+    // DBを使う処理は、ゲームを止めないよう DbTasks に渡す
+    plugin.getDbTasks().runItems(player, () -> {
+        ShopManager.Shop shop = shopManager.getShop(npcUuid, plugin.getConfigManager().getServerId());
+        if (shop == null) return;
+
+        // 在庫・代金・税・記録を、まとめて動かす
+        switch (plugin.getEconomyManager().purchaseFromShop(
+                player.getUniqueId(), player.getName(), "ShopOwner", shop, 1)) {
+            case OK -> {
+                // 持ち物を触るところは、メインスレッドに戻す
+                plugin.getDbTasks().sync(() ->
+                        ShopStockItems.give(player, Material.matchMaterial(shop.getItemMaterial()), 1));
+                player.sendMessage("購入しました");
+            }
+            case SHOP_CHANGED -> player.sendMessage("売り切れたか、価格が変わりました");
+            case FAILED -> player.sendMessage("購入できませんでした");
+        }
+    });
 }
 ```
 

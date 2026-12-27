@@ -21,9 +21,7 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -36,18 +34,6 @@ public class ShopUI implements Listener {
     private final EconomyManager economyManager;
     private final String GUI_TITLE = ChatColor.DARK_BLUE + "ショップ";
     private final NamespacedKey shopNpcKey;
-
-    // キャッシュ用: EntityのUUID -> キャッシュデータ(Shop情報と有効期限)
-    private final Map<UUID, CachedShop> shopCache = new HashMap<>();
-
-    private static class CachedShop {
-        final ShopManager.Shop shop;
-        final long expiry;
-        CachedShop(ShopManager.Shop shop) {
-            this.shop = shop;
-            this.expiry = System.currentTimeMillis() + 10000; // 10秒間有効
-        }
-    }
 
     public ShopUI(MCEconomy plugin) {
         this.plugin = plugin;
@@ -68,31 +54,26 @@ public class ShopUI implements Listener {
 
         if (!(event.getRightClicked() instanceof Villager)) return;
 
-        UUID entityUuid = event.getRightClicked().getUniqueId();
+        UUID npcUuid = event.getRightClicked().getUniqueId();
+        if (!shopManager.isShopNpc(npcUuid)) return;
 
-        String serverId = plugin.getConfigManager().getServerId(); // config.ymlの値
-        
-        // キャッシュを確認
-        ShopManager.Shop shop;
-        CachedShop cached = shopCache.get(entityUuid);
-
-        if (cached != null && System.currentTimeMillis() < cached.expiry) {
-            shop = cached.shop;
-        } else {
-            // キャッシュがない、または期限切れの場合はDBから取得してキャッシュを更新
-            shop = shopManager.getShopByEntity(event.getRightClicked(), serverId);
-            shopCache.put(entityUuid, new CachedShop(shop));
-        }
-
-        if (shop != null) {
-            // サーバーIDが一致しているか最終確認（デバッグ用）
-            if (!shop.getServerId().equals(serverId)) {
-                return; 
+        // 店のNPCなので、通常の取引画面は出さない。店の内容はDBから読み、読み終わったら開く
+        event.setCancelled(true);
+        if (plugin.getDbTasks().isMovingItems(player.getUniqueId())) return;
+        plugin.getDbTasks().command(player, () -> {
+            ShopManager.Shop shop = shopManager.getShop(npcUuid, plugin.getConfigManager().getServerId());
+            if (shop == null) {
+                send(player, "<red>ショップが見つかりません。");
+                return;
             }
-            // データベースにショップデータが存在する場合のみ、通常の取引画面をキャンセルして独自GUIを開く
-            event.setCancelled(true);
-            openShopGui(player, shop);
-        }
+            plugin.getDbTasks().later(() -> {
+                if (player.isOnline() && !player.isDead()) openShopGui(player, shop);
+            });
+        });
+    }
+
+    private void send(Player player, String message) {
+        player.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() + message));
     }
 
     private void openShopGui(Player player, ShopManager.Shop shop) {
@@ -159,88 +140,71 @@ public class ShopUI implements Listener {
         if (uuidStr == null) return;
 
         UUID npcUuid = UUID.fromString(uuidStr);
+        if (plugin.getArenaManager().isHoldingItemsOf(player)) {
+            // 試合が終わると手持ちが元に戻るので、買ったものが消えてしまう
+            send(player, "<red>アリーナの試合中は購入できません。");
+            return;
+        }
+        if (plugin.getDbTasks().isMovingItems(player.getUniqueId())) return; // 前のクリックの処理中
+        plugin.getDbTasks().runItems(player, () -> buy(player, npcUuid));
+    }
+
+    /** 1個購入します(メインスレッドの外で実行) */
+    private void buy(Player player, UUID npcUuid) throws Exception {
         String serverId = plugin.getConfigManager().getServerId();
         ShopManager.Shop shop = shopManager.getShop(npcUuid, serverId);
-
         if (shop == null) {
-            player.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() + "<red>ショップが見つかりません。"));
+            send(player, "<red>ショップが見つかりません。");
             return;
         }
-
         if (!shop.hasStock(1)) {
-            player.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() + "<red>現在、在庫がありません。"));
+            send(player, "<red>現在、在庫がありません。");
             return;
         }
-
-        long itemPrice = shop.getPrice();
 
         // 付与するアイテムは代金を動かす前に確定させる
-        // （購入成立後に不正なマテリアルだと判明すると返金処理が必要になるため）
         Material itemMaterial = Material.matchMaterial(shop.getItemMaterial());
         if (itemMaterial == null) {
-            player.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix()
-                    + "<red>このショップの商品設定が不正です。管理者に連絡してください。"));
+            send(player, "<red>このショップの商品設定が不正です。管理者に連絡してください。");
             plugin.getLogger().warning("Invalid material '" + shop.getItemMaterial() + "' for shop " + npcUuid);
             return;
         }
 
+        long itemPrice = shop.getPrice();
         long playerBalance = economyManager.getBalance(player.getUniqueId());
         if (playerBalance < itemPrice) {
-            player.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() + "<red>お金が足りません！ (必要: " + economyManager.formatMoney(itemPrice) + ", 所持: " + economyManager.formatMoney(playerBalance) + ")"));
-            return;
-        }
-
-        // 先に在庫を確保する。removeStock は「stock >= quantity」の条件つき UPDATE なので、
-        // 同時購入があっても在庫がマイナスになることはない。
-        if (!shopManager.removeStock(npcUuid, serverId, 1)) {
-            player.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() + "<red>現在、在庫がありません。"));
+            send(player, "<red>お金が足りません！ (必要: " + economyManager.formatMoney(itemPrice) + ", 所持: " + economyManager.formatMoney(playerBalance) + ")");
             return;
         }
 
         String ownerName = Bukkit.getOfflinePlayer(shop.getOwnerUUID()).getName();
         if (ownerName == null) ownerName = shop.getOwnerUUID().toString();
 
-        // 代金の移動・納税・取引記録・国庫台帳への記帳は processPurchase が
-        // 1つのトランザクションでまとめて行う（途中で失敗すれば全てロールバックされる）。
-        // 以前はここで takeMoney / addTaxIncome / giveMoney / recordTransaction を
-        // 個別のコネクションで実行しており、途中で失敗すると代金や売上が消える恐れがあった。
-        boolean purchased = economyManager.processPurchase(
-                player.getUniqueId(), player.getName(),
-                shop.getOwnerUUID(), ownerName,
-                shop.getItemMaterial(), 1, itemPrice);
-
-        if (!purchased) {
-            // 代金が動いていないので、確保した在庫を戻すだけでよい
-            shopManager.addStock(npcUuid, serverId, 1);
-            player.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() + "<red>購入処理に失敗しました。代金は引き落とされていません。"));
-            plugin.getLogger().warning("Purchase transaction failed for shop " + npcUuid + " (buyer: " + player.getName() + "). Stock restored.");
-            return;
+        switch (economyManager.purchaseFromShop(player.getUniqueId(), player.getName(), ownerName, shop, 1)) {
+            case SHOP_CHANGED -> {
+                send(player, "<red>売り切れたか、商品や価格が変わりました。店を開き直してください。");
+                return;
+            }
+            case FAILED -> {
+                send(player, "<red>購入処理に失敗しました。代金は引き落とされていません。");
+                plugin.getLogger().warning("Purchase transaction failed for shop " + npcUuid + " (buyer: " + player.getName() + ")");
+                return;
+            }
+            case OK -> { }
         }
 
-        // 表示用の税額。processPurchase と同じ計算を使う（config の rounding_method に従う）
-        long taxAmount = economyManager.calculateTax(itemPrice);
-
-        // アイテムをプレイヤーに付与（インベントリが満杯なら足元にドロップする）
-        ItemStack purchasedItem = new ItemStack(itemMaterial, 1);
-        Map<Integer, ItemStack> leftover = player.getInventory().addItem(purchasedItem);
-        for (ItemStack drop : leftover.values()) {
-            player.getWorld().dropItemNaturally(player.getLocation(), drop);
+        if (plugin.getDbTasks().sync(() -> ShopStockItems.give(player, itemMaterial, 1))) {
+            send(player, "<yellow>インベントリが満杯だったため、商品を足元にドロップしました。");
         }
-        if (!leftover.isEmpty()) {
-            player.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix()
-                    + "<yellow>インベントリが満杯だったため、商品を足元にドロップしました。"));
-        }
+        // 表示用の税額。購入処理と同じ計算を使う（config の rounding_method に従う）
+        send(player, "<green>" + economyManager.formatMoney(itemPrice) + " で " + itemMaterial.name() + " を購入しました！ "
+                + "<gray>(内税" + plugin.getConfigManager().getTaxRate() + "%: " + economyManager.formatMoney(economyManager.calculateTax(itemPrice)) + " が政府に納められました)");
 
-        player.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() +
-            "<green>" + economyManager.formatMoney(itemPrice) + " で " + itemMaterial.name() + " を購入しました！ " +
-            "<gray>(内税" + plugin.getConfigManager().getTaxRate() + "%: " + economyManager.formatMoney(taxAmount) + " が政府に納められました)"));
-
-        // UIを更新して最新の在庫数を表示
+        // 店の画面を開いたままなら、最新の在庫数に更新する
         ShopManager.Shop freshShop = shopManager.getShop(npcUuid, serverId);
-        if (freshShop != null) {
-            // 購入時は在庫が変動するため、キャッシュも最新情報で更新しておく
-            shopCache.put(npcUuid, new CachedShop(freshShop));
-            openShopGui(player, freshShop);
-        }
+        if (freshShop == null) return;
+        plugin.getDbTasks().later(() -> {
+            if (player.isOnline() && player.getOpenInventory().getTitle().equals(GUI_TITLE)) openShopGui(player, freshShop);
+        });
     }
 }

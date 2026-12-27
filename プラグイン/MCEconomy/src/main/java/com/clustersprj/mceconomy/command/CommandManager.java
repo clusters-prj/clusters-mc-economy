@@ -82,11 +82,12 @@ public class CommandManager implements CommandExecutor, TabCompleter {
         }
 
         Player player = (Player) sender;
-        long balance = economyManager.getBalance(player.getUniqueId());
-        String message = plugin.getConfigManager().getMessagePrefix() + "残高: " + economyManager.formatMoney(balance);
+        return plugin.getDbTasks().command(sender, () -> {
+            long balance = economyManager.getBalance(player.getUniqueId());
+            String message = plugin.getConfigManager().getMessagePrefix() + "残高: " + economyManager.formatMoney(balance);
         
-        player.sendMessage(MiniMessage.miniMessage().deserialize(message));
-        return true;
+            player.sendMessage(MiniMessage.miniMessage().deserialize(message));
+        });
     }
 
     /**
@@ -106,62 +107,60 @@ public class CommandManager implements CommandExecutor, TabCompleter {
         }
 
         Player sender_player = (Player) sender;
-        String targetName = args[1];
+        return plugin.getDbTasks().command(sender, () -> {
+            String targetName = args[1];
         
-        // DBからプレイヤーUUID取得
-        UUID targetUUID = economyManager.getPlayerUUIDByName(targetName);
-        if (targetUUID == null) {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + "<red>プレイヤーが見つかりません"));
-            return true;
-        }
-
-        // 検索は大文字小文字を区別しないため、以降は入力値ではなく登録名を使う
-        // （入力値のまま残高操作すると登録名が入力どおりに書き換わってしまう）
-        String canonicalName = economyManager.getPlayerNameByUUID(targetUUID);
-        if (canonicalName != null) {
-            targetName = canonicalName;
-        }
-
-        long amount;
-        try {
-            amount = Long.parseLong(args[2]);
-        } catch (NumberFormatException e) {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + "<red>無効な金額です"));
-            return true;
-        }
-
-        if (amount <= 0) {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + "<red>金額は正の数である必要があります"));
-            return true;
-        }
-
-        boolean success = economyManager.sendMoney(
-                sender_player.getUniqueId(), sender_player.getName(),
-                targetUUID, targetName,
-                amount);
-
-        if (success) {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + 
-                    "<green>" + targetName + " に " + economyManager.formatMoney(amount) + " を送金しました"));
-            
-            // オンラインなら通知
-            Player targetPlayer = Bukkit.getPlayer(targetUUID);
-            if (targetPlayer != null) {
-                targetPlayer.sendMessage(MiniMessage.miniMessage().deserialize(
-                        plugin.getConfigManager().getMessagePrefix() + 
-                        "<green>" + sender_player.getName() + " から " + 
-                        economyManager.formatMoney(amount) + " を受け取りました"));
+            // DBからプレイヤーUUID取得
+            UUID targetUUID = economyManager.getPlayerUUIDByName(targetName);
+            if (targetUUID == null) {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() + "<red>プレイヤーが見つかりません"));
+                return;
             }
-        } else {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + "<red>送金に失敗しました"));
-        }
 
-        return true;
+            // 検索は大文字小文字を区別しないため、以降は入力値ではなく登録名を使う
+            // （入力値のまま残高操作すると登録名が入力どおりに書き換わってしまう）
+            String canonicalName = economyManager.getPlayerNameByUUID(targetUUID);
+            if (canonicalName != null) {
+                targetName = canonicalName;
+            }
+
+            long amount;
+            try {
+                amount = Long.parseLong(args[2]);
+            } catch (NumberFormatException e) {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() + "<red>無効な金額です"));
+                return;
+            }
+
+            if (amount <= 0) {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() + "<red>金額は正の数である必要があります"));
+                return;
+            }
+
+            boolean success = economyManager.sendMoney(
+                    sender_player.getUniqueId(), sender_player.getName(),
+                    targetUUID, targetName,
+                    amount);
+
+            if (success) {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() + 
+                        "<green>" + targetName + " に " + economyManager.formatMoney(amount) + " を送金しました"));
+
+                // オンラインなら通知
+                notifyIfOnline(targetUUID,
+                            plugin.getConfigManager().getMessagePrefix() +
+                            "<green>" + sender_player.getName() + " から " +
+                            economyManager.formatMoney(amount) + " を受け取りました");
+            } else {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() + "<red>送金に失敗しました"));
+            }
+
+        });
     }
 
     /**
@@ -180,52 +179,50 @@ public class CommandManager implements CommandExecutor, TabCompleter {
             return true;
         }
 
-        String targetName = args[1];
-        UUID targetUUID = economyManager.getPlayerUUIDByName(targetName);
+        return plugin.getDbTasks().command(sender, () -> {
+            String targetName = args[1];
+            UUID targetUUID = economyManager.getPlayerUUIDByName(targetName);
 
-        if (targetUUID == null) {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + "<red>プレイヤーが見つかりません"));
-            return true;
-        }
-
-        // 検索は大文字小文字を区別しないため、以降は入力値ではなく登録名を使う
-        // （入力値のまま残高操作すると登録名が入力どおりに書き換わってしまう）
-        String canonicalName = economyManager.getPlayerNameByUUID(targetUUID);
-        if (canonicalName != null) {
-            targetName = canonicalName;
-        }
-
-        long amount;
-        try {
-            amount = Long.parseLong(args[2]);
-        } catch (NumberFormatException e) {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + "<red>無効な金額です"));
-            return true;
-        }
-
-        economyManager.ensurePlayerAccount(targetUUID, targetName);
-        boolean success = economyManager.giveMoney(targetUUID, targetName, amount);
-
-        if (success) {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + 
-                    "<green>" + targetName + " に " + economyManager.formatMoney(amount) + " を付与しました"));
-            
-            // オンラインなら通知
-            Player targetPlayer = Bukkit.getPlayer(targetUUID);
-            if (targetPlayer != null) {
-                targetPlayer.sendMessage(MiniMessage.miniMessage().deserialize(
-                        plugin.getConfigManager().getMessagePrefix() + 
-                        "<green>管理者から " + economyManager.formatMoney(amount) + " を付与されました"));
+            if (targetUUID == null) {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() + "<red>プレイヤーが見つかりません"));
+                return;
             }
-        } else {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + "<red>付与に失敗しました"));
-        }
 
-        return true;
+            // 検索は大文字小文字を区別しないため、以降は入力値ではなく登録名を使う
+            // （入力値のまま残高操作すると登録名が入力どおりに書き換わってしまう）
+            String canonicalName = economyManager.getPlayerNameByUUID(targetUUID);
+            if (canonicalName != null) {
+                targetName = canonicalName;
+            }
+
+            long amount;
+            try {
+                amount = Long.parseLong(args[2]);
+            } catch (NumberFormatException e) {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() + "<red>無効な金額です"));
+                return;
+            }
+
+            economyManager.ensurePlayerAccount(targetUUID, targetName);
+            boolean success = economyManager.giveMoney(targetUUID, targetName, amount);
+
+            if (success) {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() + 
+                        "<green>" + targetName + " に " + economyManager.formatMoney(amount) + " を付与しました"));
+
+                // オンラインなら通知
+                notifyIfOnline(targetUUID,
+                            plugin.getConfigManager().getMessagePrefix() +
+                            "<green>管理者から " + economyManager.formatMoney(amount) + " を付与されました");
+            } else {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() + "<red>付与に失敗しました"));
+            }
+
+        });
     }
 
     /**
@@ -244,52 +241,50 @@ public class CommandManager implements CommandExecutor, TabCompleter {
             return true;
         }
 
-        String targetName = args[1];
-        UUID targetUUID = economyManager.getPlayerUUIDByName(targetName);
+        return plugin.getDbTasks().command(sender, () -> {
+            String targetName = args[1];
+            UUID targetUUID = economyManager.getPlayerUUIDByName(targetName);
 
-        if (targetUUID == null) {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + "<red>プレイヤーが見つかりません"));
-            return true;
-        }
-
-        // 検索は大文字小文字を区別しないため、以降は入力値ではなく登録名を使う
-        // （入力値のまま残高操作すると登録名が入力どおりに書き換わってしまう）
-        String canonicalName = economyManager.getPlayerNameByUUID(targetUUID);
-        if (canonicalName != null) {
-            targetName = canonicalName;
-        }
-
-        long amount;
-        try {
-            amount = Long.parseLong(args[2]);
-        } catch (NumberFormatException e) {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + "<red>無効な金額です"));
-            return true;
-        }
-
-        economyManager.ensurePlayerAccount(targetUUID, targetName);
-        boolean success = economyManager.takeMoney(targetUUID, targetName, amount);
-
-        if (success) {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + 
-                    "<green>" + targetName + " から " + economyManager.formatMoney(amount) + " を没収しました"));
-            
-            // オンラインなら通知
-            Player targetPlayer = Bukkit.getPlayer(targetUUID);
-            if (targetPlayer != null) {
-                targetPlayer.sendMessage(MiniMessage.miniMessage().deserialize(
-                        plugin.getConfigManager().getMessagePrefix() + 
-                        "<red>管理者により " + economyManager.formatMoney(amount) + " を没収されました"));
+            if (targetUUID == null) {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() + "<red>プレイヤーが見つかりません"));
+                return;
             }
-        } else {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + "<red>没収に失敗しました"));
-        }
 
-        return true;
+            // 検索は大文字小文字を区別しないため、以降は入力値ではなく登録名を使う
+            // （入力値のまま残高操作すると登録名が入力どおりに書き換わってしまう）
+            String canonicalName = economyManager.getPlayerNameByUUID(targetUUID);
+            if (canonicalName != null) {
+                targetName = canonicalName;
+            }
+
+            long amount;
+            try {
+                amount = Long.parseLong(args[2]);
+            } catch (NumberFormatException e) {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() + "<red>無効な金額です"));
+                return;
+            }
+
+            economyManager.ensurePlayerAccount(targetUUID, targetName);
+            boolean success = economyManager.takeMoney(targetUUID, targetName, amount);
+
+            if (success) {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() + 
+                        "<green>" + targetName + " から " + economyManager.formatMoney(amount) + " を没収しました"));
+
+                // オンラインなら通知
+                notifyIfOnline(targetUUID,
+                            plugin.getConfigManager().getMessagePrefix() +
+                            "<red>管理者により " + economyManager.formatMoney(amount) + " を没収されました");
+            } else {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() + "<red>没収に失敗しました"));
+            }
+
+        });
     }
 
     /**
@@ -308,52 +303,50 @@ public class CommandManager implements CommandExecutor, TabCompleter {
             return true;
         }
 
-        String targetName = args[1];
-        UUID targetUUID = economyManager.getPlayerUUIDByName(targetName);
+        return plugin.getDbTasks().command(sender, () -> {
+            String targetName = args[1];
+            UUID targetUUID = economyManager.getPlayerUUIDByName(targetName);
 
-        if (targetUUID == null) {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + "<red>プレイヤーが見つかりません"));
-            return true;
-        }
-
-        // 検索は大文字小文字を区別しないため、以降は入力値ではなく登録名を使う
-        // （入力値のまま残高操作すると登録名が入力どおりに書き換わってしまう）
-        String canonicalName = economyManager.getPlayerNameByUUID(targetUUID);
-        if (canonicalName != null) {
-            targetName = canonicalName;
-        }
-
-        long amount;
-        try {
-            amount = Long.parseLong(args[2]);
-        } catch (NumberFormatException e) {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + "<red>無効な金額です"));
-            return true;
-        }
-
-        economyManager.ensurePlayerAccount(targetUUID, targetName);
-        boolean success = economyManager.setBalance(targetUUID, targetName, amount);
-
-        if (success) {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + 
-                    "<green>" + targetName + " の残高を " + economyManager.formatMoney(amount) + " に設定しました"));
-            
-            // オンラインなら通知
-            Player targetPlayer = Bukkit.getPlayer(targetUUID);
-            if (targetPlayer != null) {
-                targetPlayer.sendMessage(MiniMessage.miniMessage().deserialize(
-                        plugin.getConfigManager().getMessagePrefix() + 
-                        "<yellow>管理者により残高を " + economyManager.formatMoney(amount) + " に設定されました"));
+            if (targetUUID == null) {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() + "<red>プレイヤーが見つかりません"));
+                return;
             }
-        } else {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + "<red>設定に失敗しました"));
-        }
 
-        return true;
+            // 検索は大文字小文字を区別しないため、以降は入力値ではなく登録名を使う
+            // （入力値のまま残高操作すると登録名が入力どおりに書き換わってしまう）
+            String canonicalName = economyManager.getPlayerNameByUUID(targetUUID);
+            if (canonicalName != null) {
+                targetName = canonicalName;
+            }
+
+            long amount;
+            try {
+                amount = Long.parseLong(args[2]);
+            } catch (NumberFormatException e) {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() + "<red>無効な金額です"));
+                return;
+            }
+
+            economyManager.ensurePlayerAccount(targetUUID, targetName);
+            boolean success = economyManager.setBalance(targetUUID, targetName, amount);
+
+            if (success) {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() + 
+                        "<green>" + targetName + " の残高を " + economyManager.formatMoney(amount) + " に設定しました"));
+
+                // オンラインなら通知
+                notifyIfOnline(targetUUID,
+                            plugin.getConfigManager().getMessagePrefix() +
+                            "<yellow>管理者により残高を " + economyManager.formatMoney(amount) + " に設定されました");
+            } else {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() + "<red>設定に失敗しました"));
+            }
+
+        });
     }
 
     /**
@@ -365,17 +358,19 @@ public class CommandManager implements CommandExecutor, TabCompleter {
             return true;
         }
 
-        try {
-            plugin.reloadPlugin();
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + "<green>Clusters MC Economy をリロードしました"));
-            return true;
-        } catch (Exception e) {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + 
-                    "<red>リロードに失敗しました: " + e.getMessage()));
-            return true;
-        }
+        return plugin.getDbTasks().command(sender, () -> {
+            try {
+                plugin.reloadPlugin();
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() + "<green>Clusters MC Economy をリロードしました"));
+                return;
+            } catch (Exception e) {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() +
+                        "<red>リロードに失敗しました: " + e.getMessage()));
+                return;
+            }
+        });
     }
 
     /**
@@ -390,32 +385,40 @@ public class CommandManager implements CommandExecutor, TabCompleter {
         Player player = (Player) sender;
         LinkManager linkManager = plugin.getLinkManager();
 
-        // プレイヤーの残高レコードを保証（連携時のWeb側チェックで参照されるため）
-        economyManager.ensurePlayerAccount(player.getUniqueId(), player.getName());
+        return plugin.getDbTasks().command(sender, () -> {
+            // プレイヤーの残高レコードを保証（連携時のWeb側チェックで参照されるため）
+            economyManager.ensurePlayerAccount(player.getUniqueId(), player.getName());
 
-        String code = linkManager.generateLinkCode(player.getUniqueId());
+            String code = linkManager.generateLinkCode(player.getUniqueId());
 
-        if (code == null) {
+            if (code == null) {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() + "<red>連携コードの発行に失敗しました。時間をおいて再度お試しください。"));
+                return;
+            }
+
+            int expiryMinutes = plugin.getConfigManager().getAccountLinkCodeExpiryMinutes();
+            String websiteUrl = plugin.getConfigManager().getAccountLinkWebsiteUrl();
+
             sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + "<red>連携コードの発行に失敗しました。時間をおいて再度お試しください。"));
-            return true;
-        }
+                    plugin.getConfigManager().getMessagePrefix() + "<aqua>Webアカウント連携コードを発行しました"));
+            sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                    "<gray>コード: <yellow><bold>" + code + "<reset>"));
+            sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                    "<gray>有効期限: <white>" + expiryMinutes + "分"));
+            // URL が未設定(空)のときは、URL を出さずに案内だけする
+            String where = websiteUrl == null || websiteUrl.isBlank() ? "Webサイト" : websiteUrl + " ";
+            sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                    "<gray>" + where + "にアクセスし、ログイン後にこのコードを入力してください"));
 
-        int expiryMinutes = plugin.getConfigManager().getAccountLinkCodeExpiryMinutes();
-        String websiteUrl = plugin.getConfigManager().getAccountLinkWebsiteUrl();
+        });
+    }
 
-        sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                plugin.getConfigManager().getMessagePrefix() + "<aqua>Webアカウント連携コードを発行しました"));
-        sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                "<gray>コード: <yellow><bold>" + code + "<reset>"));
-        sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                "<gray>有効期限: <white>" + expiryMinutes + "分"));
-        // URL が未設定(空)のときは、URL を出さずに案内だけする
-        String where = websiteUrl == null || websiteUrl.isBlank() ? "Webサイト" : websiteUrl + " ";
-        sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                "<gray>" + where + "にアクセスし、ログイン後にこのコードを入力してください"));
-
-        return true;
+    private void notifyIfOnline(java.util.UUID uuid, String message) {
+        plugin.getDbTasks().later(() -> {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null) player.sendMessage(MiniMessage.miniMessage().deserialize(message));
+        });
     }
 
     /**

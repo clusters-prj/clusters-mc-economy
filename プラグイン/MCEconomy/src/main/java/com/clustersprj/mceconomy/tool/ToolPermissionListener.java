@@ -8,6 +8,8 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.permissions.PermissionAttachment;
 
+import java.util.List;
+
 /**
  * ログイン中のプレイヤーに、所有しているツールアイテムの tool_code ごとに
  * {@code mce.tool.<tool_code>} パーミッションを付与する。
@@ -37,9 +39,15 @@ public class ToolPermissionListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
-        PermissionAttachment attachment = player.addAttachment(plugin);
-        for (ToolManager.OwnedTool tool : toolManager.listOwnedTools(player.getUniqueId())) {
-            attachment.setPermission("mce.tool." + tool.toolCode(), true);
-        }
+        plugin.getDbTasks().run(player.getUniqueId(), () -> {
+            List<ToolManager.OwnedTool> owned = toolManager.listOwnedTools(player.getUniqueId());
+            plugin.getDbTasks().later(() -> {
+                if (!player.isOnline()) return;
+                PermissionAttachment attachment = player.addAttachment(plugin);
+                for (ToolManager.OwnedTool tool : owned) {
+                    attachment.setPermission("mce.tool." + tool.toolCode(), true);
+                }
+            });
+        });
     }
 }

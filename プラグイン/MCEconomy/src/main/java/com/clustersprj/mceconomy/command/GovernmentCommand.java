@@ -99,12 +99,13 @@ public class GovernmentCommand implements CommandExecutor, TabCompleter {
             return true;
         }
 
-        long balance = governmentManager.getGovernmentBalance();
-        String currencySymbol = plugin.getConfigManager().getCurrencySymbol();
-        sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                plugin.getConfigManager().getMessagePrefix() + 
-                "<aqua>政府残高: <green>" + currencySymbol + balance));
-        return true;
+        return plugin.getDbTasks().command(sender, () -> {
+            long balance = governmentManager.getGovernmentBalance();
+            String currencySymbol = plugin.getConfigManager().getCurrencySymbol();
+            sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                    plugin.getConfigManager().getMessagePrefix() +
+                    "<aqua>政府残高: <green>" + currencySymbol + balance));
+        });
     }
 
     /**
@@ -150,16 +151,18 @@ public class GovernmentCommand implements CommandExecutor, TabCompleter {
         }
         String reason = reasonBuilder.length() > 0 ? reasonBuilder.toString() : "Manual addition";
 
-        if (governmentManager.addGovernmentFunds(amount, reason)) {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + 
-                    "<green>政府資金に " + plugin.getConfigManager().getCurrencySymbol() + 
-                    amount + " を追加しました"));
-            return true;
-        } else {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() + "<red>追加に失敗しました"));
-            return true;
-        }
+        return plugin.getDbTasks().command(sender, () -> {
+            if (governmentManager.addGovernmentFunds(amount, reason)) {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() +
+                        "<green>政府資金に " + plugin.getConfigManager().getCurrencySymbol() +
+                        amount + " を追加しました"));
+                return;
+            } else {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() + "<red>追加に失敗しました"));
+                return;
+            }
+        });
     }
 
     /**
@@ -205,17 +208,19 @@ public class GovernmentCommand implements CommandExecutor, TabCompleter {
         }
         String reason = reasonBuilder.length() > 0 ? reasonBuilder.toString() : "Manual withdrawal";
 
-        if (governmentManager.withdrawGovernmentFunds(amount, reason)) {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + 
-                    "<green>政府資金から " + plugin.getConfigManager().getCurrencySymbol() + 
-                    amount + " を引き出しました"));
-            return true;
-        } else {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + "<red>引き出しに失敗しました（残高不足など）"));
-            return true;
-        }
+        return plugin.getDbTasks().command(sender, () -> {
+            if (governmentManager.withdrawGovernmentFunds(amount, reason)) {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() +
+                        "<green>政府資金から " + plugin.getConfigManager().getCurrencySymbol() +
+                        amount + " を引き出しました"));
+                return;
+            } else {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() + "<red>引き出しに失敗しました（残高不足など）"));
+                return;
+            }
+        });
     }
 
     /**
@@ -271,24 +276,26 @@ public class GovernmentCommand implements CommandExecutor, TabCompleter {
         }
         String reason = reasonBuilder.length() > 0 ? reasonBuilder.toString() : "Government distribution";
 
-        if (governmentManager.distributeGovernmentFunds(
-                targetPlayer.getUniqueId(), targetPlayer.getName(), amount, reason)) {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + 
-                    "<green>" + playerName + " に " + 
-                    plugin.getConfigManager().getCurrencySymbol() + amount + 
-                    " を配分しました"));
-            targetPlayer.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + 
-                    "<green>政府から " + 
-                    plugin.getConfigManager().getCurrencySymbol() + amount + 
-                    " を受け取りました（" + reason + "）"));
-            return true;
-        } else {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + "<red>配分に失敗しました"));
-            return true;
-        }
+        return plugin.getDbTasks().command(sender, () -> {
+            if (governmentManager.distributeGovernmentFunds(
+                    targetPlayer.getUniqueId(), targetPlayer.getName(), amount, reason)) {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() +
+                        "<green>" + playerName + " に " +
+                        plugin.getConfigManager().getCurrencySymbol() + amount +
+                        " を配分しました"));
+                targetPlayer.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() +
+                        "<green>政府から " +
+                        plugin.getConfigManager().getCurrencySymbol() + amount +
+                        " を受け取りました（" + reason + "）"));
+                return;
+            } else {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() + "<red>配分に失敗しました"));
+                return;
+            }
+        });
     }
 
     /**
@@ -304,45 +311,40 @@ public class GovernmentCommand implements CommandExecutor, TabCompleter {
             return true;
         }
 
-        int limit = 10;
-        String type = null;
-
-        if (args.length > 1) {
-            type = args[1];
-        }
-        if (args.length > 2) {
-            try {
-                limit = Integer.parseInt(args[2]);
-            } catch (NumberFormatException e) {
-                sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                        plugin.getConfigManager().getMessagePrefix() + "<red>無効な件数です"));
-                return true;
-            }
-        }
-
-        List<GovernmentManager.LedgerEntry> entries;
-        if (type != null && !type.isEmpty()) {
-            entries = governmentManager.getLedgerByType(type, limit);
+        String type = args.length > 1 ? args[1] : null;
+        int limit;
+        try {
+            limit = args.length > 2 ? Integer.parseInt(args[2]) : 10;
+        } catch (NumberFormatException e) {
             sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + 
-                    "<aqua>政府台帳（タイプ: " + type + "）"));
-        } else {
-            entries = governmentManager.getLedgerHistory(limit);
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + 
-                    "<aqua>政府台帳（最新 " + limit + " 件）"));
-        }
-
-        if (entries.isEmpty()) {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize("<gray>記録がありません"));
+                    plugin.getConfigManager().getMessagePrefix() + "<red>無効な件数です"));
             return true;
         }
 
-        for (GovernmentManager.LedgerEntry entry : entries) {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize("<gray>" + entry.toString()));
-        }
+        return plugin.getDbTasks().command(sender, () -> {
+            List<GovernmentManager.LedgerEntry> entries;
+            if (type != null && !type.isEmpty()) {
+                entries = governmentManager.getLedgerByType(type, limit);
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() +
+                        "<aqua>政府台帳（タイプ: " + type + "）"));
+            } else {
+                entries = governmentManager.getLedgerHistory(limit);
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() +
+                        "<aqua>政府台帳（最新 " + limit + " 件）"));
+            }
 
-        return true;
+            if (entries.isEmpty()) {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize("<gray>記録がありません"));
+                return;
+            }
+
+            for (GovernmentManager.LedgerEntry entry : entries) {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize("<gray>" + entry.toString()));
+            }
+
+        });
     }
 
     /**
@@ -358,16 +360,17 @@ public class GovernmentCommand implements CommandExecutor, TabCompleter {
             return true;
         }
 
-        long todayTax = governmentManager.getTodayTaxIncome();
-        long hourTax = governmentManager.getTaxIncome(60);
+        return plugin.getDbTasks().command(sender, () -> {
+            long todayTax = governmentManager.getTodayTaxIncome();
+            long hourTax = governmentManager.getTaxIncome(60);
 
-        String currencySymbol = plugin.getConfigManager().getCurrencySymbol();
-        sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                plugin.getConfigManager().getMessagePrefix() + "<aqua>税金統計"));
-        sender.sendMessage(MiniMessage.miniMessage().deserialize("<gray>本日の税収: <green>" + currencySymbol + todayTax));
-        sender.sendMessage(MiniMessage.miniMessage().deserialize("<gray>直近1時間: <green>" + currencySymbol + hourTax));
+            String currencySymbol = plugin.getConfigManager().getCurrencySymbol();
+            sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                    plugin.getConfigManager().getMessagePrefix() + "<aqua>税金統計"));
+            sender.sendMessage(MiniMessage.miniMessage().deserialize("<gray>本日の税収: <green>" + currencySymbol + todayTax));
+            sender.sendMessage(MiniMessage.miniMessage().deserialize("<gray>直近1時間: <green>" + currencySymbol + hourTax));
 
-        return true;
+        });
     }
 
     /**
@@ -399,16 +402,18 @@ public class GovernmentCommand implements CommandExecutor, TabCompleter {
             return true;
         }
 
-        if (governmentManager.setGovernmentBalance(amount)) {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + 
-                    "<green>政府残高を " + plugin.getConfigManager().getCurrencySymbol() + 
-                    amount + " に設定しました"));
-            return true;
-        } else {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() + "<red>設定に失敗しました"));
-            return true;
-        }
+        return plugin.getDbTasks().command(sender, () -> {
+            if (governmentManager.setGovernmentBalance(amount)) {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() +
+                        "<green>政府残高を " + plugin.getConfigManager().getCurrencySymbol() +
+                        amount + " に設定しました"));
+                return;
+            } else {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() + "<red>設定に失敗しました"));
+                return;
+            }
+        });
     }
 
     /**
@@ -423,16 +428,17 @@ public class GovernmentCommand implements CommandExecutor, TabCompleter {
             return true;
         }
 
-        long balance = governmentManager.getGovernmentBalance();
-        String currencySymbol = plugin.getConfigManager().getCurrencySymbol();
+        return plugin.getDbTasks().command(sender, () -> {
+            long balance = governmentManager.getGovernmentBalance();
+            String currencySymbol = plugin.getConfigManager().getCurrencySymbol();
 
-        sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                plugin.getConfigManager().getMessagePrefix() + "<aqua>政府アカウント情報"));
-        sender.sendMessage(MiniMessage.miniMessage().deserialize("<gray>名前: <green>" + governmentManager.getGovernmentName()));
-        sender.sendMessage(MiniMessage.miniMessage().deserialize("<gray>UUID: <green>" + governmentManager.getGovernmentUUID()));
-        sender.sendMessage(MiniMessage.miniMessage().deserialize("<gray>残高: <green>" + currencySymbol + balance));
+            sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                    plugin.getConfigManager().getMessagePrefix() + "<aqua>政府アカウント情報"));
+            sender.sendMessage(MiniMessage.miniMessage().deserialize("<gray>名前: <green>" + governmentManager.getGovernmentName()));
+            sender.sendMessage(MiniMessage.miniMessage().deserialize("<gray>UUID: <green>" + governmentManager.getGovernmentUUID()));
+            sender.sendMessage(MiniMessage.miniMessage().deserialize("<gray>残高: <green>" + currencySymbol + balance));
 
-        return true;
+        });
     }
 
     /**
