@@ -103,6 +103,7 @@ export default function ArenaAdmin() {
                     <span>賞金: {yen(ev.prize_amount)} {unit}</span>
                     <span>{fmtDate(ev.created_at)}</span>
                   </div>
+                  {ev.prize_status === 'PENDING' && <p className="text-xs text-red-300">賞金が未払いです。国庫に残高があれば、自動で支払います</p>}
                   {ev.loadout && <p className="text-[10px] text-white/40">初期装備: {String(ev.loadout).split('\n').join(', ')}</p>}
                   {ev.status === 'ACTIVE' && <Btn variant="danger" size="sm" onClick={() => cancel(ev.id)}>キャンセル（全額返金）</Btn>}
                   <Btn size="sm" onClick={() => reuse(ev)}>この試合設定を使いまわす</Btn>

@@ -18,6 +18,7 @@ const defaultSite: SiteConfig = {
   communityUrl: '',
   communityName: 'コミュニティサイト',
   discordUrl: '',
+  sourceUrl: 'https://github.com/clusters-prj/clusters-mc-economy',
   currencyName: '円',
   linkCommand: '/mce link',
   brandMark: boot.brandMark || 'MC',

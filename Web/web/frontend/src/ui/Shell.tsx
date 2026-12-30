@@ -51,7 +51,12 @@ function Footer() {
         </div>
       )}
       <div className="mx-auto mt-1 max-w-xs border-t border-white/10 px-6 pt-3 leading-relaxed">
-        <p className="text-[11px] font-semibold tracking-wide text-white/60">&copy; 2026 Clusters MC Economy / clusters-prj.com</p>
+        <p className="text-[11px] font-semibold tracking-wide text-white/60">
+          <span className="inline-block">Powered by Clusters MC Economy</span>{' / '}
+          <a href={site.sourceUrl} target="_blank" rel="noopener" className="inline-block underline hover:text-white/80">
+            ソースコード (AGPL-3.0)
+          </a>
+        </p>
         {/* 句の切れ目でだけ折り返す(最後の行に1〜2文字だけ残らないように) */}
         <p className="mt-1 text-[11px] text-white/40">
           <span className="inline-block">表示される通貨は仮想のものであり、</span>
@@ -252,6 +257,13 @@ export function AdminShell({ title, children, wide = true }: { title: string; ch
   const { loading, user, logout } = useSession()
   const { path } = useLocation()
   useTitle(`${title}（管理）`)
+  // スクロールバーを出さないので、狭い画面でも、いま開いているタブが見える位置から始める
+  const menuRef = useCallback((el: HTMLDivElement | null) => {
+    const tab = el?.querySelector('[data-glass-highlight]')?.parentElement
+    if (!el || !tab) return
+    const box = el.getBoundingClientRect(), t = tab.getBoundingClientRect()
+    el.scrollLeft += t.left + t.width / 2 - (box.left + box.width / 2)
+  }, [])
 
   useEffect(() => {
     if (!loading && !user) navigate('/login', { replace: true })
@@ -296,7 +308,9 @@ export function AdminShell({ title, children, wide = true }: { title: string; ch
           </Card>
         ) : (
           <>
-            <div className="-mx-4 overflow-x-auto px-4 pb-1">
+            {/* 横にだけ動かす。タブが動く間はガラスが上下にはみ出すので、縦も auto だとスクロールバーの矢印が一瞬出る。
+                上下の余白は、そのガラスが切れて見えないようにするため */}
+            <div ref={menuRef} className="-mx-4 -my-3 overflow-x-auto overflow-y-hidden px-4 pb-4 pt-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               <div className="inline-block min-w-max">
                 <GlassTabs<string>
                   aria-label="管理メニュー"

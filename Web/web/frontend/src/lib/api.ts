@@ -7,6 +7,8 @@ export type Me = {
   /** 開発用: テスト連携を使えるか(サーバーで ENABLE_TEST_LINK=true + 管理者) */
   test_link?: boolean
   discord_id?: string | null
+  /** 結びついている外部ログイン(google / discord) */
+  login_providers?: string[]
   accounts?: Account[]
   corporate_accounts?: Account[]
 }
@@ -14,6 +16,8 @@ export type SiteConfig = {
   communityUrl: string
   communityName: string
   discordUrl: string
+  /** ソースコードの入手先(AGPL-3.0) */
+  sourceUrl: string
   currencyName: string
   linkCommand: string
   /** ロゴの枠に入る文字(サイト名 = brandMark + brandText) */

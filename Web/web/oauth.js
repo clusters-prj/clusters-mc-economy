@@ -1,6 +1,7 @@
 // Google / Discord でのログイン(OAuth 2.0 認可コードフロー)。メール送信なしでアカウントを作れる。
 //   GET /api/auth/providers                  : 使える方法の一覧(ログイン画面用)
 //   GET /api/auth/oauth/:provider/start      : 各社の同意画面へ飛ばす
+//                                              ログイン中に ?reauth=1 を付けると、退会前の本人確認(ログインはし直さない)
 //   GET /api/auth/oauth/:provider/callback   : 戻ってきたコードをユーザー情報に換え、ログインさせる
 // 有効にするには .env に <GOOGLE|DISCORD>_CLIENT_ID / _CLIENT_SECRET と APP_BASE_URL を書く(秘密なので DB 設定ではなく環境変数)。
 // 各社が「確認済み」と返したメールアドレスだけを信用する。ADMIN_EMAILS と一致すれば管理者になる(= 最初の管理者もこれで作れる)。
@@ -100,6 +101,22 @@ function register(app, { pool, appBaseUrl, limiter, mailConfigured }) {
     const redirectUriOf = (id) => `${appBaseUrl}/api/auth/oauth/${id}/callback`;
     const fail = (res, code) => res.redirect(`/login?oauth_error=${encodeURIComponent(code)}`);
 
+    // 本人確認の結果を持って設定画面へ戻す。アカウントの作成や切り替えはしない
+    const finishReauth = async (req, res, id, saved) => {
+        const back = (result) => res.redirect(`/settings?reauth=${result}`);
+        try {
+            if (req.query.error || saved.provider !== id || !req.query.state || saved.state !== req.query.state || !req.query.code) return back('failed');
+            const info = await exchange(id, String(req.query.code), redirectUriOf(id));
+            const rows = await pool.query('SELECT web_user_id FROM web_user_identities WHERE provider = ? AND provider_user_id = ?', [id, String(info.id)]);
+            if (rows.length === 0 || rows[0].web_user_id !== req.session.webUserId || saved.reauthUserId !== req.session.webUserId) return back('mismatch');
+            req.session.reauthAt = Date.now();
+            req.session.save(() => back('ok'));
+        } catch (e) {
+            console.error(`[OAuth] ${id} での本人確認に失敗しました:`, e.message);
+            back('failed');
+        }
+    };
+
     app.get('/api/auth/providers', (req, res) => {
         res.json({
             providers: enabledProviders(appBaseUrl).map((id) => ({ id, label: PROVIDERS[id].label })),
@@ -112,7 +129,9 @@ function register(app, { pool, appBaseUrl, limiter, mailConfigured }) {
         const id = req.params.provider;
         if (!enabledProviders(appBaseUrl).includes(id)) return fail(res, 'not_enabled');
         const state = crypto.randomBytes(24).toString('hex');
-        req.session.oauthState = { state, provider: id };
+        // 退会前の本人確認。ログイン中のアカウントと同じ人かどうかを、戻ってきたときに確かめる
+        const reauth = req.query.reauth === '1' && !!req.session.webUserId;
+        req.session.oauthState = { state, provider: id, reauthUserId: reauth ? req.session.webUserId : null };
         const p = PROVIDERS[id];
         const url = new URL(urlOf(id, 'authUrl', 'AUTH_URL'));
         url.search = new URLSearchParams({
@@ -122,6 +141,7 @@ function register(app, { pool, appBaseUrl, limiter, mailConfigured }) {
             scope: p.scope,
             state,
             ...p.extraAuthParams,
+            ...(reauth && id === 'discord' ? { prompt: 'consent' } : {}), // 無確認で素通りさせない
         }).toString();
         req.session.save(() => res.redirect(url.toString()));
     });
@@ -131,6 +151,7 @@ function register(app, { pool, appBaseUrl, limiter, mailConfigured }) {
         if (!enabledProviders(appBaseUrl).includes(id)) return fail(res, 'not_enabled');
         const saved = req.session.oauthState;
         delete req.session.oauthState;
+        if (saved && saved.reauthUserId) return finishReauth(req, res, id, saved);
         if (req.query.error) return fail(res, 'denied'); // 利用者が同意画面でキャンセルした
         if (!saved || saved.provider !== id || !req.query.state || saved.state !== req.query.state || !req.query.code) return fail(res, 'state');
 

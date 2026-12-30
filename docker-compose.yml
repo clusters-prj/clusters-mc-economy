@@ -1,5 +1,5 @@
 # Web ダッシュボード + MariaDB を一度に起動する。
-#   cp .env.example .env   # 値を編集(最低でも SESSION_SECRET)
+#   cp .env.example .env   # SESSION_SECRET / DB_PASSWORD / DB_ROOT_PASSWORD を書く
 #   docker compose up -d --build
 # → http://localhost:3200
 services:
@@ -7,10 +7,10 @@ services:
     image: mariadb:10.11
     restart: unless-stopped
     environment:
-      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root-change-me}
+      MARIADB_ROOT_PASSWORD: "${DB_ROOT_PASSWORD:?DB_ROOT_PASSWORD を .env に設定してください(以前から未設定で動かしていた場合の値は root-change-me)}"
       MARIADB_DATABASE: ${DB_DATABASE:-mceconomy}
       MARIADB_USER: ${DB_USER:-mce}
-      MARIADB_PASSWORD: ${DB_PASSWORD:-mce-change-me}
+      MARIADB_PASSWORD: "${DB_PASSWORD:?DB_PASSWORD を .env に設定してください(以前から未設定で動かしていた場合の値は mce-change-me)}"
       TZ: Asia/Tokyo
     volumes:
       - db-data:/var/lib/mysql
@@ -36,7 +36,7 @@ services:
       DB_HOST: db
       DB_PORT: 3306
       DB_USER: ${DB_USER:-mce}
-      DB_PASSWORD: ${DB_PASSWORD:-mce-change-me}
+      DB_PASSWORD: "${DB_PASSWORD:?DB_PASSWORD を .env に設定してください}"
       DB_DATABASE: ${DB_DATABASE:-mceconomy}
       SESSION_SECRET: "${SESSION_SECRET:?SESSION_SECRET を .env に設定してください (openssl rand -hex 32 など)}"
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3200}
@@ -50,6 +50,7 @@ services:
       MINESKIN_API_KEY: ${MINESKIN_API_KEY:-} # スキン画像の登録(未設定でも動くが、MineSkin の制限が厳しくなる)
       GTM_ID: ${GTM_ID:-}
       ENABLE_TEST_LINK: ${ENABLE_TEST_LINK:-false}
+      TRUST_PROXY: ${TRUST_PROXY:-1} # 手前のプロキシの段数。プロキシなしで直接公開するなら 0
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-}

@@ -76,6 +76,8 @@ const defaults = {
                     await pg.goto(base + t.path, { waitUntil: 'networkidle' });
                     await pg.waitForTimeout(t.wait || 700);
                     if (t.run) await t.run(pg, { calls, base });
+                    // 遅い環境では描画が間に合わないので、期待する文字が出るまで待つ(出なければ、下の判定で失敗になる)
+                    if (t.expect) await pg.waitForFunction((xs) => xs.every((x) => document.body.innerText.includes(x)), t.expect, { timeout: 10000 }).catch(() => {});
                     const text = await pg.evaluate(() => document.body.innerText);
                     const missing = (t.expect || []).filter((x) => !text.includes(x));
                     const unexpected = (t.absent || []).filter((x) => text.includes(x));

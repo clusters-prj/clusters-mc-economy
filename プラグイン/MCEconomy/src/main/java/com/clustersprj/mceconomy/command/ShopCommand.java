@@ -2,8 +2,10 @@ package com.clustersprj.mceconomy.command;
 
 import com.clustersprj.mceconomy.MCEconomy;
 import com.clustersprj.mceconomy.shop.ShopManager;
+import com.clustersprj.mceconomy.shop.ShopStockItems;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Bukkit;
+import org.bukkit.Material;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.TabCompleter;
@@ -22,6 +24,9 @@ import java.util.UUID;
  */
 public class ShopCommand implements CommandExecutor, TabCompleter {
 
+    /** 手持ちのアイテムを使わずに在庫を決められる権限(在庫つきの作成と setstock) */
+    private static final String STOCK_ADMIN = "mce.shop.admin";
+
     /** プラグインのメインインスタンス */
     private final MCEconomy plugin;
     
@@ -37,6 +42,26 @@ public class ShopCommand implements CommandExecutor, TabCompleter {
     public ShopCommand(MCEconomy plugin, ShopManager shopManager) {
         this.plugin = plugin;
         this.shopManager = shopManager;
+    }
+
+    private void send(org.bukkit.command.CommandSender to, String message) {
+        to.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() + message));
+    }
+
+    /** 価格0が許可されていないサーバーで0が指定されたら、理由を伝えて true を返します */
+    private boolean rejectFreePrice(org.bukkit.command.CommandSender sender, int price) {
+        if (price != 0 || plugin.getConfigManager().isFreeShopAllowed()) return false;
+        send(sender, "<red>このサーバーでは、価格を0にできません");
+        return true;
+    }
+
+    /** 在庫の出し入れができない状態なら、理由を伝えて true を返します */
+    private boolean cannotMoveItems(Player player) {
+        if (plugin.getArenaManager().isHoldingItemsOf(player)) {
+            send(player, "<red>アリーナの試合中は、在庫を出し入れできません");
+            return true;
+        }
+        return player.isDead();
     }
 
     /**
@@ -116,16 +141,15 @@ public class ShopCommand implements CommandExecutor, TabCompleter {
 
         Player player = (Player) sender;
         UUID npcUuid;
-        String itemMaterial = args[2];
         int price;
         int stock;
 
         try {
             npcUuid = UUID.fromString(args[1]);
             price = Integer.parseInt(args[3]);
-            stock = args.length > 4 ? Integer.parseInt(args[4]) : 
-                   plugin.getConfigManager().getDefaultStock();
-            logDebug("Parsed Create: NPC=" + npcUuid + ", Item=" + itemMaterial + ", Price=" + price + ", Stock=" + stock);
+            stock = args.length > 4 ? Integer.parseInt(args[4]) :
+                   sender.hasPermission(STOCK_ADMIN) ? plugin.getConfigManager().getDefaultStock() : 0;
+            logDebug("Parsed Create: NPC=" + npcUuid + ", Item=" + args[2] + ", Price=" + price + ", Stock=" + stock);
         } catch (IllegalArgumentException e) {
             logDebug("Create failed: Invalid UUID or Number format");
             sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() + "<red>無効な数値、または無効なUUIDです"));
@@ -137,19 +161,54 @@ public class ShopCommand implements CommandExecutor, TabCompleter {
                     "<red>価格と在庫は0以上である必要があります"));
             return true;
         }
+        if (rejectFreePrice(sender, price)) return true;
 
-        String serverId = plugin.getConfigManager().getServerId();
-
-        logDebug("Calling ShopManager.createShop with ServerID=" + serverId + ", Owner=" + player.getUniqueId());
-        if (shopManager.createShop(npcUuid, serverId, player.getUniqueId(), itemMaterial, price, stock)) {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() +
-                    "<green>店舗を作成しました (NPC UUID: " + npcUuid + ", アイテム: " + itemMaterial +
-                    ", 価格: " + plugin.getConfigManager().getCurrencySymbol() + price + ")"));
-            return true;
-        } else {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() + "<red>店舗作成に失敗しました"));
+        // 在庫は、手持ちのアイテムを入れて増やす。何もないところから作れるのは管理者だけ
+        if (stock > 0 && !sender.hasPermission(STOCK_ADMIN)) {
+            send(sender, "<red>在庫の数は指定できません。店を作ったあと、" + CommandNames.slashOf("shop") + " addstock で手持ちのアイテムを入れてください");
             return true;
         }
+
+        Material material = Material.matchMaterial(args[2]);
+        if (material == null || !material.isItem() || material.isAir()) {
+            send(sender, "<red>そのアイテムは見つかりません");
+            return true;
+        }
+        String itemMaterial = material.name();
+
+        return plugin.getDbTasks().command(sender, () -> {
+            String serverId = plugin.getConfigManager().getServerId();
+
+            ShopManager.Shop existing = shopManager.getShop(npcUuid, serverId);
+            if (existing != null) {
+                if (!existing.getOwnerUUID().equals(player.getUniqueId())) {
+                    send(sender, "<red>このNPCには、すでに別の人の店があります");
+                } else if (existing.getStock() > 0) {
+                    send(sender, "<red>在庫が " + existing.getStock() + "個残っています。商品を変えるには、先に "
+                            + CommandNames.slashOf("shop") + " removestock で取り出してください");
+                } else if (shopManager.replaceEmptyShop(npcUuid, serverId, player.getUniqueId(), itemMaterial, price, stock)) {
+                    send(sender, "<green>店の商品を " + itemMaterial + " に変えました (価格: "
+                            + plugin.getConfigManager().getCurrencySymbol() + price + ", 在庫: " + stock + "個)");
+                } else {
+                    send(sender, "<red>店舗の変更に失敗しました");
+                }
+                return;
+            }
+
+            logDebug("Calling ShopManager.createShop with ServerID=" + serverId + ", Owner=" + player.getUniqueId());
+            if (shopManager.createShop(npcUuid, serverId, player.getUniqueId(), itemMaterial, price, stock)) {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() +
+                        "<green>店舗を作成しました (NPC UUID: " + npcUuid + ", アイテム: " + itemMaterial +
+                        ", 価格: " + plugin.getConfigManager().getCurrencySymbol() + price + ", 在庫: " + stock + "個)"));
+                if (stock == 0) {
+                    send(sender, "<gray>" + CommandNames.slashOf("shop") + " addstock " + npcUuid + " 個数 で、手持ちのアイテムを在庫に入れてください");
+                }
+                return;
+            } else {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() + "<red>店舗作成に失敗しました"));
+                return;
+            }
+        });
     }
 
     /**
@@ -180,18 +239,27 @@ public class ShopCommand implements CommandExecutor, TabCompleter {
             return true;
         }
 
-        String serverId = plugin.getConfigManager().getServerId();
-        logDebug("Deleting shop for ServerID=" + serverId);
+        return plugin.getDbTasks().command(sender, () -> {
+            String serverId = plugin.getConfigManager().getServerId();
+            logDebug("Deleting shop for ServerID=" + serverId);
 
-        if (shopManager.deleteShop(npcUuid, serverId)) {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() +
-                    "<green>店舗を削除しました (NPC UUID: " + npcUuid + ")"));
-            return true;
-        } else {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() +
-                    "<red>該当する店舗が見つかりません"));
-            return true;
-        }
+            ShopManager.Shop target = shopManager.getShop(npcUuid, serverId);
+            if (target != null && target.getStock() > 0 && !(args.length > 2 && args[2].equalsIgnoreCase("force"))) {
+                send(sender, "<red>在庫が " + target.getStock() + "個残っています。削除すると、在庫のアイテムは失われます。それでも削除するときは: "
+                        + CommandNames.slashOf("shop") + " delete " + npcUuid + " force");
+                return;
+            }
+
+            if (shopManager.deleteShop(npcUuid, serverId)) {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() +
+                        "<green>店舗を削除しました (NPC UUID: " + npcUuid + ")"));
+                return;
+            } else {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() +
+                        "<red>該当する店舗が見つかりません"));
+                return;
+            }
+        });
     }
 
     /**
@@ -224,24 +292,25 @@ public class ShopCommand implements CommandExecutor, TabCompleter {
             targetName = targetPlayer.getName();
         }
 
-        String serverId = plugin.getConfigManager().getServerId();
-        logDebug("Listing shops for Target=" + targetUUID + " (" + targetName + ") on Server=" + serverId);
-        List<ShopManager.Shop> shops = shopManager.getShopsByOwner(targetUUID, serverId);
+        return plugin.getDbTasks().command(sender, () -> {
+            String serverId = plugin.getConfigManager().getServerId();
+            logDebug("Listing shops for Target=" + targetUUID + " (" + targetName + ") on Server=" + serverId);
+            List<ShopManager.Shop> shops = shopManager.getShopsByOwner(targetUUID, serverId);
 
-        if (shops.isEmpty()) {
+            if (shops.isEmpty()) {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() +
+                        "<red>" + targetName + " の店舗がありません"));
+                return;
+            }
+
             sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() +
-                    "<red>" + targetName + " の店舗がありません"));
-            return true;
-        }
+                    "<aqua>" + targetName + " の店舗一覧:"));
+            for (ShopManager.Shop shop : shops) {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize("  <gray>NPC UUID: " + shop.getNpcUuid() + " - " +
+                        shop.getDisplayInfo(plugin.getConfigManager().getCurrencySymbol())));
+            }
 
-        sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() +
-                "<aqua>" + targetName + " の店舗一覧:"));
-        for (ShopManager.Shop shop : shops) {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize("  <gray>NPC UUID: " + shop.getNpcUuid() + " - " +
-                    shop.getDisplayInfo(plugin.getConfigManager().getCurrencySymbol())));
-        }
-
-        return true;
+        });
     }
 
     /**
@@ -267,24 +336,25 @@ public class ShopCommand implements CommandExecutor, TabCompleter {
             return true;
         }
 
-        String serverId = plugin.getConfigManager().getServerId();
-        logDebug("Fetching shop data for ServerID=" + serverId);
-        ShopManager.Shop shop = shopManager.getShop(npcUuid, serverId);
+        return plugin.getDbTasks().command(sender, () -> {
+            String serverId = plugin.getConfigManager().getServerId();
+            logDebug("Fetching shop data for ServerID=" + serverId);
+            ShopManager.Shop shop = shopManager.getShop(npcUuid, serverId);
 
-        if (shop == null) {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() +
-                    "<red>該当する店舗が見つかりません"));
-            return true;
-        }
+            if (shop == null) {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() +
+                        "<red>該当する店舗が見つかりません"));
+                return;
+            }
 
-        sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() + "<aqua>店舗情報:"));
-        sender.sendMessage(MiniMessage.miniMessage().deserialize("<gray>  NPC UUID: <white>" + shop.getNpcUuid()));
-        sender.sendMessage(MiniMessage.miniMessage().deserialize("<gray>  アイテム: <white>" + shop.getItemMaterial()));
-        sender.sendMessage(MiniMessage.miniMessage().deserialize("<gray>  価格: <white>" + 
-                plugin.getConfigManager().getCurrencySymbol() + shop.getPrice()));
-        sender.sendMessage(MiniMessage.miniMessage().deserialize("<gray>  在庫: <white>" + shop.getStock() + "個"));
+            sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() + "<aqua>店舗情報:"));
+            sender.sendMessage(MiniMessage.miniMessage().deserialize("<gray>  NPC UUID: <white>" + shop.getNpcUuid()));
+            sender.sendMessage(MiniMessage.miniMessage().deserialize("<gray>  アイテム: <white>" + shop.getItemMaterial()));
+            sender.sendMessage(MiniMessage.miniMessage().deserialize("<gray>  価格: <white>" +
+                    plugin.getConfigManager().getCurrencySymbol() + shop.getPrice()));
+            sender.sendMessage(MiniMessage.miniMessage().deserialize("<gray>  在庫: <white>" + shop.getStock() + "個"));
 
-        return true;
+        });
     }
 
     /**
@@ -319,35 +389,49 @@ public class ShopCommand implements CommandExecutor, TabCompleter {
             return true;
         }
 
-        String serverId = plugin.getConfigManager().getServerId();
-        logDebug("Updating price on ServerID=" + serverId);
-        ShopManager.Shop shop = shopManager.getShop(npcUuid, serverId);
-
-        if (shop == null || !shop.getOwnerUUID().equals(player.getUniqueId())) {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() +
-                    "<red>この店舗を管理する権限がありません"));
+        if (price < 0) {
+            send(sender, "<red>価格は0以上にしてください");
             return true;
         }
+        if (rejectFreePrice(sender, price)) return true;
 
-        if (shopManager.updateShopPrice(npcUuid, serverId, price)) {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() +
-                    "<green>価格を " + plugin.getConfigManager().getCurrencySymbol() + price + " に設定しました"));
-            return true;
-        } else {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + "<red>価格設定に失敗しました"));
-            return true;
-        }
+        return plugin.getDbTasks().command(sender, () -> {
+            String serverId = plugin.getConfigManager().getServerId();
+            logDebug("Updating price on ServerID=" + serverId);
+            ShopManager.Shop shop = shopManager.getShop(npcUuid, serverId);
+
+            if (shop == null || !shop.getOwnerUUID().equals(player.getUniqueId())) {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() +
+                        "<red>この店舗を管理する権限がありません"));
+                return;
+            }
+
+            if (shopManager.updateShopPrice(npcUuid, serverId, price)) {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() +
+                        "<green>価格を " + plugin.getConfigManager().getCurrencySymbol() + price + " に設定しました"));
+                return;
+            } else {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() + "<red>価格設定に失敗しました"));
+                return;
+            }
+        });
     }
 
     /**
-     * /shop setstock <npcUuid> <stock> - 所有する店舗の在庫を、任意の個数に直接上書き変更します。
+     * /shop setstock <npcUuid> <stock> - 所有する店舗の在庫を、任意の個数に直接上書き変更します（要権限 mce.shop.admin）。
      *
      * @param sender コマンド送信者（店舗のオーナーであるプレイヤー）
      * @param args 引数（args[1]: 店舗のNPC UUID, args[2]: 新規在庫数）
      * @return 処理が完了した場合は true
      */
     private boolean handleSetStock(org.bukkit.command.CommandSender sender, String[] args) {
+        if (!sender.hasPermission(STOCK_ADMIN)) {
+            send(sender, "<red>在庫の直接設定は管理者だけができます。手持ちのアイテムを入れるには "
+                    + CommandNames.slashOf("shop") + " addstock を使ってください");
+            return true;
+        }
+
         if (!(sender instanceof Player)) {
             sender.sendMessage(MiniMessage.miniMessage().deserialize("<red>このコマンドはプレイヤーのみ実行できます"));
             return true;
@@ -372,29 +456,31 @@ public class ShopCommand implements CommandExecutor, TabCompleter {
             return true;
         }
 
-        String serverId = plugin.getConfigManager().getServerId();
-        logDebug("Updating stock on ServerID=" + serverId);
-        ShopManager.Shop shop = shopManager.getShop(npcUuid, serverId);
+        return plugin.getDbTasks().command(sender, () -> {
+            String serverId = plugin.getConfigManager().getServerId();
+            logDebug("Updating stock on ServerID=" + serverId);
+            ShopManager.Shop shop = shopManager.getShop(npcUuid, serverId);
 
-        if (shop == null || !shop.getOwnerUUID().equals(player.getUniqueId())) {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() +
-                    "<red>この店舗を管理する権限がありません"));
-            return true;
-        }
+            if (shop == null || !shop.getOwnerUUID().equals(player.getUniqueId())) {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() +
+                        "<red>この店舗を管理する権限がありません"));
+                return;
+            }
 
-        if (shopManager.updateShopStock(npcUuid, serverId, stock)) {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() +
-                    "<green>在庫を " + stock + "個に設定しました"));
-            return true;
-        } else {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + "<red>在庫設定に失敗しました"));
-            return true;
-        }
+            if (shopManager.updateShopStock(npcUuid, serverId, stock)) {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() +
+                        "<green>在庫を " + stock + "個に設定しました"));
+                return;
+            } else {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() + "<red>在庫設定に失敗しました"));
+                return;
+            }
+        });
     }
 
     /**
-     * /shop addstock <npcUuid> <quantity> - 既存の店舗在庫に指定された数量を補充加算します。
+     * /shop addstock <npcUuid> <quantity> - 手持ちのアイテムを、店の在庫に移します。
      *
      * @param sender コマンド送信者（店舗のオーナーであるプレイヤー）
      * @param args 引数（args[1]: 店舗のNPC UUID, args[2]: 補充数量）
@@ -425,29 +511,51 @@ public class ShopCommand implements CommandExecutor, TabCompleter {
             return true;
         }
 
-        String serverId = plugin.getConfigManager().getServerId();
-        logDebug("Adding stock on ServerID=" + serverId);
-        ShopManager.Shop shop = shopManager.getShop(npcUuid, serverId);
+        return plugin.getDbTasks().itemCommand(player, () -> {
+            String serverId = plugin.getConfigManager().getServerId();
+            logDebug("Adding stock on ServerID=" + serverId);
+            ShopManager.Shop shop = shopManager.getShop(npcUuid, serverId);
 
-        if (shop == null || !shop.getOwnerUUID().equals(player.getUniqueId())) {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() +
-                    "<red>この店舗を管理する権限がありません"));
-            return true;
-        }
+            if (shop == null || !shop.getOwnerUUID().equals(player.getUniqueId())) {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() +
+                        "<red>この店舗を管理する権限がありません"));
+                return;
+            }
 
-        if (shopManager.addStock(npcUuid, serverId, quantity)) {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() +
-                    "<green>在庫に " + quantity + "個追加しました"));
-            return true;
-        } else {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + "<red>在庫追加に失敗しました"));
-            return true;
-        }
+            if (quantity <= 0) {
+                send(sender, "<red>個数は1以上にしてください");
+                return;
+            }
+            Material material = Material.matchMaterial(shop.getItemMaterial());
+            if (material == null) {
+                send(sender, "<red>この店の商品設定が不正です。管理者に連絡してください");
+                return;
+            }
+            // 先に手持ちから減らし、在庫に反映できなかったときだけ返す
+            boolean taken = plugin.getDbTasks().sync(() -> {
+                if (cannotMoveItems(player)) return false;
+                if (ShopStockItems.take(player.getInventory(), material, quantity)) return true;
+                send(sender, "<red>手持ちの " + material.name() + " が足りません (入れられる数: "
+                        + ShopStockItems.count(player.getInventory(), material) + "個)。エンチャント・名前つき・使いかけのものは入れられません");
+                return false;
+            });
+            if (!taken) return;
+
+            if (shopManager.addStock(npcUuid, serverId, quantity)) {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() +
+                        "<green>在庫に " + quantity + "個追加しました (手持ちから移しました)"));
+                return;
+            } else {
+                plugin.getDbTasks().sync(() -> ShopStockItems.give(player, material, quantity));
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() + "<red>在庫追加に失敗しました"));
+                return;
+            }
+        });
     }
 
     /**
-     * /shop removestock <npcUuid> <quantity> - 既存の店舗在庫から指定された数量を削減減算します。
+     * /shop removestock <npcUuid> <quantity> - 店の在庫を、手持ちに取り出します。
      *
      * @param sender コマンド送信者（店舗のオーナーであるプレイヤー）
      * @param args 引数（args[1]: 店舗のNPC UUID, args[2]: 削減数量）
@@ -478,25 +586,50 @@ public class ShopCommand implements CommandExecutor, TabCompleter {
             return true;
         }
 
-        String serverId = plugin.getConfigManager().getServerId();
-        logDebug("Removing stock on ServerID=" + serverId);
-        ShopManager.Shop shop = shopManager.getShop(npcUuid, serverId);
+        return plugin.getDbTasks().itemCommand(player, () -> {
+            String serverId = plugin.getConfigManager().getServerId();
+            logDebug("Removing stock on ServerID=" + serverId);
+            ShopManager.Shop shop = shopManager.getShop(npcUuid, serverId);
 
-        if (shop == null || !shop.getOwnerUUID().equals(player.getUniqueId())) {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() +
-                    "<red>この店舗を管理する権限がありません"));
-            return true;
-        }
+            if (shop == null || !shop.getOwnerUUID().equals(player.getUniqueId())) {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() +
+                        "<red>この店舗を管理する権限がありません"));
+                return;
+            }
 
-        if (shopManager.removeStock(npcUuid, serverId, quantity)) {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() +
-                    "<green>在庫から " + quantity + "個削除しました"));
-            return true;
-        } else {
-            sender.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + "<red>在庫削除に失敗しました"));
-            return true;
-        }
+            if (quantity <= 0) {
+                send(sender, "<red>個数は1以上にしてください");
+                return;
+            }
+            if (quantity > shop.getStock()) {
+                send(sender, "<red>在庫が足りません (在庫: " + shop.getStock() + "個)");
+                return;
+            }
+            Material material = Material.matchMaterial(shop.getItemMaterial());
+            if (material == null) {
+                send(sender, "<red>この店の商品設定が不正です。管理者に連絡してください");
+                return;
+            }
+            boolean fits = plugin.getDbTasks().sync(() -> {
+                if (cannotMoveItems(player)) return false;
+                int room = ShopStockItems.room(player.getInventory(), material);
+                if (quantity <= room) return true;
+                send(sender, "<red>持ち物に空きがありません (あと " + room + "個入ります)");
+                return false;
+            });
+            if (!fits) return;
+
+            if (shopManager.removeStock(npcUuid, serverId, quantity)) {
+                plugin.getDbTasks().sync(() -> ShopStockItems.give(player, material, quantity));
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(plugin.getConfigManager().getMessagePrefix() +
+                        "<green>在庫から " + quantity + "個取り出しました"));
+                return;
+            } else {
+                sender.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() + "<red>在庫削除に失敗しました"));
+                return;
+            }
+        });
     }
 
     /**
@@ -520,7 +653,7 @@ public class ShopCommand implements CommandExecutor, TabCompleter {
             suggestions.add("list");
             suggestions.add("info");
             suggestions.add("setprice");
-            suggestions.add("setstock");
+            if (sender.hasPermission(STOCK_ADMIN)) suggestions.add("setstock");
             suggestions.add("addstock");
             suggestions.add("removestock");
             org.bukkit.util.StringUtil.copyPartialMatches(args[0], suggestions, completions);

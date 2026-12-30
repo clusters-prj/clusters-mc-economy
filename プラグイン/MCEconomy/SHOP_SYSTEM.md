@@ -23,10 +23,12 @@ NPC を店員として登録し、商品を販売できるようにします。
 
 **例**:
 ```
-/shop create 1 DIAMOND 100        # NPC ID 1 で ダイヤモンドを 100円で販売（デフォルト在庫）
+/shop create 1 DIAMOND 100        # NPC ID 1 で ダイヤモンドを 100円で販売（在庫0から。addstock で入れる）
 /shop create 2 EMERALD 500 50     # NPC ID 2 で エメラルドを 500円で販売（在庫: 50個）
 /shop create 3 IRON_INGOT 30 100  # NPC ID 3 で 鉄インゴットを 30円で販売（在庫: 100個）
 ```
+
+在庫を指定できるのは `mce.shop.admin`（op）だけです。他人の店があるNPCには作れません。
 
 **権限**: なし（誰でも実行可）
 **返却**: 
@@ -41,7 +43,8 @@ NPC を店員として登録し、商品を販売できるようにします。
 
 **例**:
 ```
-/shop delete 1   # NPC ID 1 の店舗を削除
+/shop delete 1         # NPC ID 1 の店舗を削除（在庫が残っていると断る）
+/shop delete 1 force   # 在庫ごと削除（在庫のアイテムは失われる）
 ```
 
 **権限**: `mce.shop.delete` (op のみ)
@@ -110,14 +113,14 @@ NPC を店員として登録し、商品を販売できるようにします。
 
 #### 6. 在庫設定: `/shop setstock <NPC ID> <在庫>`
 
-自分の店舗の在庫数を直接設定します。
+自分の店舗の在庫数を、手持ちのアイテムを使わずに直接設定します（管理者用）。
 
 **例**:
 ```
 /shop setstock 1 100   # NPC ID 1 の在庫を 100個に設定
 ```
 
-**権限**: なし（ただし自分の店舗のみ）
+**権限**: `mce.shop.admin`（op のみ。自分の店舗のみ）
 **返却**:
 - 成功: `在庫を 100個に設定しました`
 - 失敗: `この店舗を管理する権限がありません`
@@ -126,7 +129,7 @@ NPC を店員として登録し、商品を販売できるようにします。
 
 #### 7. 在庫追加: `/shop addstock <NPC ID> <個数>`
 
-自分の店舗の在庫に商品を追加します。
+手持ちのアイテムを、自分の店舗の在庫に移します。エンチャント・名前つき・使いかけのものは入れられません。
 
 **例**:
 ```
@@ -135,14 +138,14 @@ NPC を店員として登録し、商品を販売できるようにします。
 
 **権限**: なし（ただし自分の店舗のみ）
 **返却**:
-- 成功: `在庫に 50個追加しました`
+- 成功: `在庫に 50個追加しました (手持ちから移しました)`
 - 失敗: `この店舗を管理する権限がありません`
 
 ---
 
 #### 8. 在庫削除: `/shop removestock <NPC ID> <個数>`
 
-自分の店舗の在庫から商品を削除します。
+自分の店舗の在庫を、手持ちに取り出します。
 
 **例**:
 ```
@@ -151,7 +154,7 @@ NPC を店員として登録し、商品を販売できるようにします。
 
 **権限**: なし（ただし自分の店舗のみ）
 **返却**:
-- 成功: `在庫から 20個削除しました`
+- 成功: `在庫から 20個取り出しました`
 - 失敗: `この店舗を管理する権限がありません`
 
 ---
@@ -184,7 +187,7 @@ public boolean deleteShop(int npcId, String serverId)
 
 // 確認
 public boolean shopExists(int npcId, String serverId)
-public Shop getShopByEntity(Entity entity, String serverId)
+public boolean isShopNpc(UUID npcUuid)   // DBを見ない。メインスレッドから呼べる
 ```
 
 ### 使用例
@@ -243,34 +246,28 @@ public static class Shop {
 ```java
 @EventHandler
 public void onEntityInteract(PlayerInteractEntityEvent event) {
-    Entity entity = event.getRightClicked();
+    UUID npcUuid = event.getRightClicked().getUniqueId();
+    if (!shopManager.isShopNpc(npcUuid)) return;
     Player player = event.getPlayer();
-    String serverId = plugin.getConfigManager().getServerId();
-    
-    // Shop 取得
-    ShopManager.Shop shop = shopManager.getShopByEntity(entity, serverId);
-    if (shop == null) return;
-    
-    // 在庫確認
-    if (!shop.hasStock(1)) {
-        player.sendMessage("売り切れました");
-        return;
-    }
-    
-    // 購入処理（EconomyManager を使用）
-    EconomyManager economy = new EconomyManager(plugin);
-    boolean purchased = economy.processPurchase(
-        player.getUniqueId(), player.getName(),
-        shop.getOwnerUUID(), "ShopOwner",
-        shop.getItemMaterial(), 1, shop.getPrice()
-    );
-    
-    if (purchased) {
-        shopManager.removeStock(shop.getNpcId(), serverId, 1);
-        player.sendMessage("購入しました");
-    } else {
-        player.sendMessage("残高不足です");
-    }
+
+    // DBを使う処理は、ゲームを止めないよう DbTasks に渡す
+    plugin.getDbTasks().runItems(player, () -> {
+        ShopManager.Shop shop = shopManager.getShop(npcUuid, plugin.getConfigManager().getServerId());
+        if (shop == null) return;
+
+        // 在庫・代金・税・記録を、まとめて動かす
+        switch (plugin.getEconomyManager().purchaseFromShop(
+                player.getUniqueId(), player.getName(), "ShopOwner", shop, 1)) {
+            case OK -> {
+                // 持ち物を触るところは、メインスレッドに戻す
+                plugin.getDbTasks().sync(() ->
+                        ShopStockItems.give(player, Material.matchMaterial(shop.getItemMaterial()), 1));
+                player.sendMessage("購入しました");
+            }
+            case SHOP_CHANGED -> player.sendMessage("売り切れたか、価格が変わりました");
+            case FAILED -> player.sendMessage("購入できませんでした");
+        }
+    });
 }
 ```
 

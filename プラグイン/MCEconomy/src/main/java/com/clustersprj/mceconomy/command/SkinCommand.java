@@ -60,36 +60,38 @@ public class SkinCommand implements CommandExecutor, TabCompleter {
     }
 
     private boolean handleInfo(Player player) {
-        Optional<SkinManager.SkinTexture> texture = skinManager.getActiveSkinTexture(player.getUniqueId());
-        if (texture.isPresent()) {
-            player.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() +
-                    "<green>マーケットプレイスのスキンを使用中です (" + texture.get().model() + ")"));
-        } else {
-            player.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + "<gray>現在マーケットプレイスのスキンは使用していません"));
-        }
-        player.sendMessage(MiniMessage.miniMessage().deserialize("<gray>一覧: " + CommandNames.slashOf("skin") + " list, 変更: " + CommandNames.slashOf("skin") + " use <番号>, 元に戻す: " + CommandNames.slashOf("skin") + " reset"));
-        return true;
+        return plugin.getDbTasks().command(player, () -> {
+            Optional<SkinManager.SkinTexture> texture = skinManager.getActiveSkinTexture(player.getUniqueId());
+            if (texture.isPresent()) {
+                player.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() +
+                        "<green>マーケットプレイスのスキンを使用中です (" + texture.get().model() + ")"));
+            } else {
+                player.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() + "<gray>現在マーケットプレイスのスキンは使用していません"));
+            }
+            player.sendMessage(MiniMessage.miniMessage().deserialize("<gray>一覧: " + CommandNames.slashOf("skin") + " list, 変更: " + CommandNames.slashOf("skin") + " use <番号>, 元に戻す: " + CommandNames.slashOf("skin") + " reset"));
+        });
     }
 
     private boolean handleList(Player player) {
-        List<SkinManager.OwnedSkin> skins = skinManager.listOwnedSkins(player.getUniqueId());
-        if (skins.isEmpty()) {
-            player.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + "<red>マーケットプレイスで購入したスキンがありません"));
-            return true;
-        }
+        return plugin.getDbTasks().command(player, () -> {
+            List<SkinManager.OwnedSkin> skins = skinManager.listOwnedSkins(player.getUniqueId());
+            if (skins.isEmpty()) {
+                player.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() + "<red>マーケットプレイスで購入したスキンがありません"));
+                return;
+            }
 
-        player.sendMessage(MiniMessage.miniMessage().deserialize(
-                plugin.getConfigManager().getMessagePrefix() + "<aqua>所有スキン一覧:"));
-        for (int i = 0; i < skins.size(); i++) {
-            SkinManager.OwnedSkin skin = skins.get(i);
-            String marker = skin.active() ? "<green>[使用中] " : "<gray>";
             player.sendMessage(MiniMessage.miniMessage().deserialize(
-                    "  " + marker + "#" + (i + 1) + " <white>" + skin.title() + " <gray>(" + skin.model() + ")"));
-        }
-        return true;
+                    plugin.getConfigManager().getMessagePrefix() + "<aqua>所有スキン一覧:"));
+            for (int i = 0; i < skins.size(); i++) {
+                SkinManager.OwnedSkin skin = skins.get(i);
+                String marker = skin.active() ? "<green>[使用中] " : "<gray>";
+                player.sendMessage(MiniMessage.miniMessage().deserialize(
+                        "  " + marker + "#" + (i + 1) + " <white>" + skin.title() + " <gray>(" + skin.model() + ")"));
+            }
+        });
     }
 
     private boolean handleUse(Player player, String[] args) {
@@ -99,40 +101,45 @@ public class SkinCommand implements CommandExecutor, TabCompleter {
             return true;
         }
 
-        List<SkinManager.OwnedSkin> skins = skinManager.listOwnedSkins(player.getUniqueId());
-        int index;
-        try {
-            index = Integer.parseInt(args[1]) - 1;
-        } catch (NumberFormatException e) {
-            player.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + "<red>番号は数値で指定してください"));
-            return true;
-        }
+        return plugin.getDbTasks().command(player, () -> {
+            List<SkinManager.OwnedSkin> skins = skinManager.listOwnedSkins(player.getUniqueId());
+            int index;
+            try {
+                index = Integer.parseInt(args[1]) - 1;
+            } catch (NumberFormatException e) {
+                player.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() + "<red>番号は数値で指定してください"));
+                return;
+            }
 
-        if (index < 0 || index >= skins.size()) {
-            player.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + "<red>該当するスキンが見つかりません"));
-            return true;
-        }
+            if (index < 0 || index >= skins.size()) {
+                player.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() + "<red>該当するスキンが見つかりません"));
+                return;
+            }
 
-        int nftId = skins.get(index).nftId();
-        if (!skinManager.setActiveSkin(player.getUniqueId(), nftId)) {
-            player.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + "<red>このスキンは使用できません"));
-            return true;
-        }
+            int nftId = skins.get(index).nftId();
+            if (!skinManager.setActiveSkin(player.getUniqueId(), nftId)) {
+                player.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() + "<red>このスキンは使用できません"));
+                return;
+            }
 
-        skinManager.getActiveSkinTexture(player.getUniqueId()).ifPresent(texture -> {
-            PlayerProfile profile = player.getPlayerProfile();
-            profile.setProperty(new ProfileProperty("textures", texture.textureValue(), texture.textureSignature()));
-            player.setPlayerProfile(profile);
+            Optional<SkinManager.SkinTexture> texture = skinManager.getActiveSkinTexture(player.getUniqueId());
+            plugin.getDbTasks().later(() -> {
+                if (!player.isOnline()) return;
+                texture.ifPresent(t -> {
+                    PlayerProfile profile = player.getPlayerProfile();
+                    profile.setProperty(new ProfileProperty("textures", t.textureValue(), t.textureSignature()));
+                    player.setPlayerProfile(profile);
+                });
+                refreshSkinForOthers(player);
+            });
+
+            player.sendMessage(MiniMessage.miniMessage().deserialize(
+                    plugin.getConfigManager().getMessagePrefix() +
+                    "<green>スキンを変更しました。<gray>（自分の一人称視点に反映されない場合は再接続してください）"));
         });
-        refreshSkinForOthers(player);
-
-        player.sendMessage(MiniMessage.miniMessage().deserialize(
-                plugin.getConfigManager().getMessagePrefix() +
-                "<green>スキンを変更しました。<gray>（自分の一人称視点に反映されない場合は再接続してください）"));
-        return true;
     }
 
     /**
@@ -143,18 +150,22 @@ public class SkinCommand implements CommandExecutor, TabCompleter {
      * 再ログインしていない等）はプロパティ自体を削除し、次回ログイン時にMojang側の値へ戻す。
      */
     private boolean handleReset(Player player) {
-        skinManager.clearActiveSkin(player.getUniqueId());
+        return plugin.getDbTasks().command(player, () -> {
+            skinManager.clearActiveSkin(player.getUniqueId());
 
-        PlayerProfile profile = player.getPlayerProfile();
-        profile.removeProperty("textures");
-        skinManager.getOriginalTexture(player.getUniqueId()).ifPresent(profile::setProperty);
-        player.setPlayerProfile(profile);
-        refreshSkinForOthers(player);
+            plugin.getDbTasks().later(() -> {
+                if (!player.isOnline()) return;
+                PlayerProfile profile = player.getPlayerProfile();
+                profile.removeProperty("textures");
+                skinManager.getOriginalTexture(player.getUniqueId()).ifPresent(profile::setProperty);
+                player.setPlayerProfile(profile);
+                refreshSkinForOthers(player);
+            });
 
-        player.sendMessage(MiniMessage.miniMessage().deserialize(
-                plugin.getConfigManager().getMessagePrefix() +
-                "<green>元のスキンに戻しました。<gray>（自分の一人称視点に反映されない場合は再接続してください）"));
-        return true;
+            player.sendMessage(MiniMessage.miniMessage().deserialize(
+                    plugin.getConfigManager().getMessagePrefix() +
+                    "<green>元のスキンに戻しました。<gray>（自分の一人称視点に反映されない場合は再接続してください）"));
+        });
     }
 
     /**

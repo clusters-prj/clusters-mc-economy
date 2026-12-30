@@ -37,7 +37,8 @@ const SCHEMA = [
     { key: 'build_reward.query_poll_seconds', group: 'build_reward', label: '建築量照会のポーリング間隔', description: '秒。変更はサーバー再起動後に反映', type: 'int', default: '10', min: 1, apply: 'restart' },
     { key: 'build_reward.max_lookup_days', group: 'build_reward', label: '建築量照会の最大遡り日数', description: '', type: 'int', default: '30', min: 1 },
 
-    { key: 'shop.default_stock', group: 'shop', label: '既定の在庫数', description: '', type: 'int', default: '100', min: 0 },
+    { key: 'shop.default_stock', group: 'shop', label: '既定の在庫数', description: '管理者（権限 mce.shop.admin）が在庫を指定せずに店を作ったときの数。一般のプレイヤーの店は0から始まる', type: 'int', default: '100', min: 0 },
+    { key: 'shop.allow_free', group: 'shop', label: '価格0の店を許可', description: 'オフにすると、価格0の店を作れず、すでにある価格0の店でも買えなくなる', type: 'bool', default: 'true' },
 
     { key: 'account_link.code_expiry_minutes', group: 'account_link', label: '連携コードの有効時間', description: '分', type: 'int', default: '10', min: 1 },
     { key: 'account_link.link_command', group: 'account_link', label: '連携コマンド', description: '画面の案内「ゲーム内で ○○ を実行」に出す、連携コードを出すコマンド。プラグインの config.yml の commands でコマンド名を変えたら、ここも合わせる(例: /mce link)', type: 'string', default: '/mce link', max: 60 },
@@ -47,6 +48,8 @@ const SCHEMA = [
     { key: 'web.community_name', group: 'web', label: 'コミュニティサイトの名前', description: 'フッターのリンク表示名', type: 'string', default: 'コミュニティサイト', max: 40 },
     { key: 'web.discord_url', group: 'web', label: 'DiscordのURL', description: '空欄ならフッターにDiscordのリンクを出さない', type: 'url', default: '', allowEmpty: true },
     { key: 'web.community_url', group: 'web', label: 'コミュニティサイトのURL', description: '空欄ならフッターにリンクを出さない', type: 'url', default: '', allowEmpty: true },
+    { key: 'web.public_economy_api', group: 'web', label: '残高・取引を誰でも見られるようにする', description: 'オンにすると、全プレイヤーの残高・ランキング・取引履歴・店ごとの売上を、ログインしていない人でもAPI(/api-docs)で見られます。オフなら、自分の分は本人だけ、全体は管理者だけです', type: 'bool', default: 'false' },
+    { key: 'web.source_url', group: 'web', label: 'ソースコードのURL', description: 'フッターの「ソースコード」のリンク先。AGPL-3.0 により、改変して公開するときは、改変後のソースコードを利用者が入手できるURLに変えてください', type: 'url', default: 'https://github.com/clusters-prj/clusters-mc-economy' },
     { key: 'web.brand_mark', group: 'web', label: 'ロゴの囲み文字', description: '画面左上のロゴで、色の付いた枠に入る文字。サイト名(タブ・メールの件名)は「囲み文字+続きの文字」になります(例: MC+ペイ → MCペイ)', type: 'string', default: 'MC', max: 12 },
     { key: 'web.brand_text', group: 'web', label: 'ロゴの続きの文字', description: 'ロゴで、枠のあとに続く文字', type: 'string', default: 'ペイ', max: 20 },
     { key: 'web.favicon_url', group: 'web', label: 'タブのアイコン(画像のURL)', description: 'ブラウザのタブに出すアイコン画像のURL。空欄ならアイコンを出さない', type: 'url', default: '', allowEmpty: true },

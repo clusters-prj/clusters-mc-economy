@@ -12,7 +12,7 @@ public class DatabaseManager {
 
     private final JavaPlugin plugin;
     private final ConfigManager configManager;
-    private HikariDataSource dataSource;
+    private volatile HikariDataSource dataSource;
 
     public DatabaseManager(JavaPlugin plugin, ConfigManager configManager) {
         this.plugin = plugin;
@@ -68,8 +68,17 @@ public class DatabaseManager {
      * </p>
      */
     public void reconnect() throws Exception {
-        shutdown();
-        initialize();
+        HikariDataSource previous = dataSource;
+        try {
+            initialize();
+        } catch (Exception e) {
+            if (dataSource != previous) {
+                dataSource.close();
+                dataSource = previous; // 新しい設定でつながらなければ、今までの接続を使い続ける
+            }
+            throw e;
+        }
+        if (previous != null) previous.close();
     }
 
     /**
@@ -193,6 +202,12 @@ public class DatabaseManager {
             // 初期装備（1行1アイテムの「MATERIAL:個数」テキスト。Web側(server.js)でも同じカラムを補う）
             executeUpdate(conn,
                     "ALTER TABLE mce_arena_events ADD COLUMN IF NOT EXISTS loadout TEXT NULL DEFAULT NULL");
+
+            // 賞金の支払い状況。PENDING の間は、払えるまで再試行する（ArenaSettlement）。
+            // この列ができる前に終わった試合は NONE になり、二重に払われることはない
+            executeUpdate(conn,
+                    "ALTER TABLE mce_arena_events ADD COLUMN IF NOT EXISTS " +
+                    "prize_status ENUM('NONE','PENDING','PAID') NOT NULL DEFAULT 'NONE'");
 
             // mce_arena_participants（アリーナイベントの対戦カード）
             executeUpdate(conn,

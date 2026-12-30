@@ -32,6 +32,7 @@ function renderEventCard(event) {
             <span>賞金: ¥${window.mce.formatYen(event.prize_amount)}</span>
             <span>${formatDate(event.created_at)}</span>
         </div>
+        ${event.prize_status === 'PENDING' ? '<div class="text-xs text-red-500">賞金が未払いです。国庫に残高があれば、自動で支払います</div>' : ''}
         ${event.loadout ? `<div class="text-[10px] text-gray-400">初期装備: ${window.mce.escapeHtml(event.loadout.split('\n').join(', '))}</div>` : ''}
         ${event.status === 'ACTIVE' ? '<button class="w-full bg-gray-800 text-white text-sm font-bold py-2 rounded-xl hover:bg-gray-700 transition cancelBtn">キャンセル（全額返金）</button>' : ''}
         <button class="w-full border border-gray-300 text-gray-600 text-sm font-bold py-2 rounded-xl hover:bg-gray-50 transition reuseBtn">この試合設定を使いまわす</button>

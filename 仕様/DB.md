@@ -147,6 +147,7 @@
 | winner_uuid | UUID NULL | 優勝者 |
 | created_at / resolved_at | TIMESTAMP | |
 | loadout | TEXT NULL | 初期装備。1 行 1 アイテムの `MATERIAL:個数` |
+| prize_status | ENUM('NONE','PENDING','PAID') | 賞金の支払い状況。既定 NONE。Java が `ALTER TABLE` で補う（[アリーナ.md](アリーナ.md) §3.5） |
 
 インデックス: `idx_status (status)`
 
@@ -200,7 +201,7 @@
 ### 5.1 アカウント系
 | テーブル | 列 |
 |---|---|
-| `web_users` | `id` PK / `email` UNIQUE / `password_hash` / `discord_id` / `created_at` |
+| `web_users` | `id` PK / `email` UNIQUE / `password_hash` / `discord_id` / `created_at` / `deleted_at`（退会日時。個人情報を消した行） |
 | `account_links` | PK `(web_user_id, minecraft_uuid)` / FK `web_user_id`→web_users ON DELETE CASCADE。1 つの Web アカウントに複数の Minecraft UUID（Java・Bedrock）を紐付けられる |
 | `email_verifications` | `email` PK / `password_hash` / `token` / `expires_at` |
 | `password_resets` | `email` PK / `token` / `expires_at` |

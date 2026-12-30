@@ -16,6 +16,7 @@ WORKDIR /app
 COPY Web/web/package.json Web/web/package-lock.json ./
 RUN npm ci --omit=dev
 COPY Web/web/ ./
+COPY LICENSE ./
 # frontend/ はビルド済みの glass-dist を使うので実行時には不要
 RUN rm -rf frontend test
 COPY --from=frontend /src/Web/web/glass-dist ./glass-dist

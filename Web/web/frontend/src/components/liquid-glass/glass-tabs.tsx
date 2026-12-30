@@ -42,7 +42,7 @@ const sizes = {
   md: 'h-8 px-3.5 text-[13px] gap-1.5 [&_svg]:size-4',
   lg: 'h-10 px-4 text-sm gap-2 [&_svg]:size-4',
   // 画面下のナビ(5つ)用。狭い画面では余白と文字を詰めて、横にはみ出さず収める
-  nav: 'h-8 px-3 text-[13px] gap-1.5 max-[380px]:px-2 max-[380px]:text-xs max-[340px]:px-1.5 max-[340px]:text-[11px] [&_svg]:size-4',
+  nav: 'h-8 px-3 text-[13px] gap-1.5 max-[420px]:px-2 max-[420px]:text-xs max-[359px]:px-1.5 max-[359px]:text-[11px] max-[326px]:px-1 [&_svg]:size-4',
 }
 
 // Outer corners concentric with the pill items (`item half-height + p-1`).

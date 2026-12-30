@@ -1,6 +1,7 @@
 package com.clustersprj.mceconomy.tool;
 
 import com.clustersprj.mceconomy.MCEconomy;
+import com.clustersprj.mceconomy.shop.ShopStockItems;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
@@ -15,6 +16,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -41,9 +43,21 @@ public class ToolGUI implements Listener {
         this.nftIdKey = new NamespacedKey(plugin, "tool_nft_id");
     }
 
+    /** 一覧をDBから読み、読み終わったら画面を開きます */
     public void openGui(Player player) {
-        List<ToolManager.OwnedTool> owned = toolManager.listOwnedTools(player.getUniqueId());
+        plugin.getDbTasks().command(player, () -> {
+            Map<Integer, ItemStack> icons = new LinkedHashMap<>(); // nftId -> 表示するアイテム
+            for (ToolManager.OwnedTool tool : toolManager.listOwnedTools(player.getUniqueId())) {
+                if (icons.size() >= GUI_SIZE) break; // 表示上限(MVP範囲外のページング未実装のため、先頭54件のみ表示)
+                toolManager.buildItemStack(player.getUniqueId(), tool.nftId()).ifPresent(item -> icons.put(tool.nftId(), item));
+            }
+            plugin.getDbTasks().later(() -> {
+                if (player.isOnline() && !player.isDead()) showGui(player, icons);
+            });
+        });
+    }
 
+    private void showGui(Player player, Map<Integer, ItemStack> icons) {
         Inventory gui = Bukkit.createInventory(null, GUI_SIZE, guiTitle);
 
         ItemStack filler = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
@@ -56,23 +70,17 @@ public class ToolGUI implements Listener {
             gui.setItem(i, filler);
         }
 
-        if (owned.isEmpty()) {
+        if (icons.isEmpty()) {
             player.sendMessage(MiniMessage.miniMessage().deserialize(
                     plugin.getConfigManager().getMessagePrefix() + "<gray>購入済みのツールアイテムはありません。"));
         }
 
-        // 表示上限(MVP範囲外のページング未実装のため、先頭54件のみ表示)
         int slot = 0;
-        for (ToolManager.OwnedTool tool : owned) {
-            if (slot >= GUI_SIZE) break;
-
-            Optional<ItemStack> preview = toolManager.buildItemStack(player.getUniqueId(), tool.nftId());
-            if (preview.isEmpty()) continue;
-
-            ItemStack icon = preview.get();
+        for (Map.Entry<Integer, ItemStack> entry : icons.entrySet()) {
+            ItemStack icon = entry.getValue();
             ItemMeta meta = icon.getItemMeta();
             if (meta != null) {
-                meta.getPersistentDataContainer().set(nftIdKey, PersistentDataType.INTEGER, tool.nftId());
+                meta.getPersistentDataContainer().set(nftIdKey, PersistentDataType.INTEGER, entry.getKey());
                 List<String> lore = meta.hasLore() ? meta.getLore() : new java.util.ArrayList<>();
                 if (lore == null) lore = new java.util.ArrayList<>();
                 lore.add("");
@@ -106,23 +114,21 @@ public class ToolGUI implements Listener {
 
         Player player = (Player) event.getWhoClicked();
 
-        Optional<ItemStack> granted = toolManager.buildItemStack(player.getUniqueId(), nftId);
-        if (granted.isEmpty()) {
-            player.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + "<red>このアイテムは受け取れません(所有権を確認できませんでした)。"));
-            return;
-        }
+        if (plugin.getDbTasks().isMovingItems(player.getUniqueId())) return; // 前のクリックの処理中
+        plugin.getDbTasks().runItems(player, () -> {
+            Optional<ItemStack> granted = toolManager.buildItemStack(player.getUniqueId(), nftId);
+            if (granted.isEmpty()) {
+                player.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() + "<red>このアイテムは受け取れません(所有権を確認できませんでした)。"));
+                return;
+            }
 
-        Map<Integer, ItemStack> leftover = player.getInventory().addItem(granted.get());
-        for (ItemStack drop : leftover.values()) {
-            player.getWorld().dropItemNaturally(player.getLocation(), drop);
-        }
-        if (!leftover.isEmpty()) {
+            if (plugin.getDbTasks().sync(() -> ShopStockItems.give(player, granted.get()))) {
+                player.sendMessage(MiniMessage.miniMessage().deserialize(
+                        plugin.getConfigManager().getMessagePrefix() + "<yellow>インベントリが満杯だったため、足元にドロップしました。"));
+            }
             player.sendMessage(MiniMessage.miniMessage().deserialize(
-                    plugin.getConfigManager().getMessagePrefix() + "<yellow>インベントリが満杯だったため、足元にドロップしました。"));
-        }
-
-        player.sendMessage(MiniMessage.miniMessage().deserialize(
-                plugin.getConfigManager().getMessagePrefix() + "<green>アイテムを受け取りました。"));
+                    plugin.getConfigManager().getMessagePrefix() + "<green>アイテムを受け取りました。"));
+        });
     }
 }
